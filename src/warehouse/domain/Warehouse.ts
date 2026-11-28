@@ -3,7 +3,6 @@ import * as LocalizedValidation from "../../form/localizedValidation.ts"
 import * as SchemaForm from "../../form/SchemaForm.ts"
 import * as I18n from "../../i18n/I18n.ts"
 import * as ApiError from "../../rpc/domain/ApiError.ts"
-import * as CommandTrace from "../../workflow/CommandTrace.ts"
 
 /** Marker proving the warehouse domain schema lands only in the Warehouse chunk (see scripts/verify-bundles.ts). */
 export const WAREHOUSE_SCHEMA_CHUNK = "SENTINEL:warehouse-schema"
@@ -128,18 +127,6 @@ export const WarehouseDomainError = Schema.Union([
 ])
 export type WarehouseDomainError = typeof WarehouseDomainError.Type
 
-/**
- * Schema-serializable Command error envelope carrying the active Command run's
- * OTel `SpanPointer` so error banners show `Ref <traceId>` and retries link cleanly.
- */
-export class WarehouseCommandFailure extends Schema.TaggedError<
-  WarehouseCommandFailure,
-  { readonly brand: unique symbol }
->()("WarehouseCommandFailure", {
-  error: WarehouseDomainError,
-  failureSpan: Schema.NullOr(CommandTrace.SpanPointer)
-}) {}
-
 export interface BlockNoteCheck {
   readonly reason: BlockReason
   readonly note: string
@@ -247,8 +234,7 @@ const warehouseActionLabel = (t: I18n.TranslateFn, action: string): string => {
  * Counterpart to `scanner`'s `CommanderErrorRenderers` registry: maps typed
  * warehouse domain failures (and transport failures) into localized user messages.
  */
-export const describeWarehouseFailure = (t: I18n.TranslateFn, failure: WarehouseCommandFailure): string => {
-  const err = failure.error
+export const describeWarehouseFailure = (t: I18n.TranslateFn, err: WarehouseDomainError): string => {
   switch (err._tag) {
     case "ResourceCheckoutConflictError": {
       const resourceType = err.resourceType === "cart" ? t("warehouse.resourceCart") : t("warehouse.resourceStation")

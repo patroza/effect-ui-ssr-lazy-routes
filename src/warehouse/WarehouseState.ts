@@ -64,7 +64,7 @@ const WarehouseFlow = CommandFlow.makeCommandFlow({
     total: Schema.Finite
   }),
   result: WorkflowSuccess,
-  error: Warehouse.WarehouseCommandFailure
+  error: Warehouse.WarehouseDomainError
 })
 
 const BlockDialogState = Schema.Struct({
@@ -72,13 +72,13 @@ const BlockDialogState = Schema.Struct({
   cartCode: Schema.String,
   form: BlockDraftSchema,
   submitting: Schema.Boolean,
-  originSpan: Schema.NullOr(CommandTrace.SpanPointer),
-  failure: Schema.NullOr(Warehouse.WarehouseCommandFailure)
+  failure: Schema.NullOr(Warehouse.WarehouseDomainError),
+  failureSpan: Schema.NullOr(Command.SpanContext)
 })
 
 const ReleaseAlertState = Schema.Struct({
   preflight: Warehouse.PreflightReleaseResult,
-  originSpan: Schema.NullOr(CommandTrace.SpanPointer),
+  originSpan: Schema.NullOr(Command.SpanContext),
   submitting: Schema.Boolean
 })
 
@@ -86,12 +86,12 @@ const DispatchModalState = Schema.Struct({
   preflight: Warehouse.PreflightDispatchResult,
   auditNote: Schema.String,
   noteError: Schema.Boolean,
-  originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+  originSpan: Schema.NullOr(Command.SpanContext)
 })
 
 const SessionPromptState = Schema.Struct({
   pending: PendingRetryAction,
-  originSpan: Schema.NullOr(CommandTrace.SpanPointer),
+  originSpan: Schema.NullOr(Command.SpanContext),
   refreshing: Schema.Boolean
 })
 
@@ -111,8 +111,8 @@ const WarehouseModelSchema = Schema.Struct({
     })
   ),
   flow: WarehouseFlow.State,
-  lastOriginSpan: Schema.NullOr(CommandTrace.SpanPointer),
-  lastExecutionSpan: Schema.NullOr(CommandTrace.SpanPointer)
+  lastOriginSpan: Schema.NullOr(Command.SpanContext),
+  lastExecutionSpan: Schema.NullOr(Command.SpanContext)
 })
 export type WarehouseModel = typeof WarehouseModelSchema.Type
 
@@ -125,7 +125,7 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   SucceededUnblock: {
     cartId: Schema.String,
     cartCode: Schema.String,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   ClickedOpenBlockDialog: { cartId: Schema.String, cartCode: Schema.String },
   ChangedBlockReason: { reason: Warehouse.BlockReason },
@@ -136,24 +136,24 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   SucceededBlock: {
     cartCode: Schema.String,
     reason: Warehouse.BlockReason,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   ClickedReleaseCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightRelease: {
     preflight: Warehouse.PreflightReleaseResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   RequestedCloseReleaseAlert: {},
   ConfirmedReleaseCart: {},
   SucceededRelease: {
     cartCode: Schema.String,
     clearedPicks: Schema.Finite,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   ClickedDispatchCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightDispatch: {
     preflight: Warehouse.PreflightDispatchResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   ChangedDispatchAuditNote: { note: Schema.String },
   RequestedCloseDispatchModal: {},
@@ -165,21 +165,25 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
     completed: Schema.Finite,
     total: Schema.Finite,
     batchId: Schema.NullOr(Schema.String),
-    span: Schema.NullOr(CommandTrace.SpanPointer)
+    span: Schema.NullOr(Command.SpanContext)
   },
   ClickedCancelDispatch: { cartId: Schema.String },
   FailedAction: {
     retry: PendingRetryAction,
     intent: WorkflowIntent,
-    failure: Warehouse.WarehouseCommandFailure,
+    error: Warehouse.WarehouseDomainError,
+    failureSpan: Schema.NullOr(Command.SpanContext),
     fromBlockDialog: Schema.Boolean
   },
   ClickedRetryLastError: {},
   ClickedDismissBanner: {},
   RequestedCloseSessionPrompt: {},
   ConfirmedSessionRefresh: {},
-  SucceededSessionRefresh: { span: Schema.NullOr(CommandTrace.SpanPointer) },
-  FailedSessionRefresh: { failure: Warehouse.WarehouseCommandFailure }
+  SucceededSessionRefresh: { span: Schema.NullOr(Command.SpanContext) },
+  FailedSessionRefresh: {
+    error: Warehouse.WarehouseDomainError,
+    failureSpan: Schema.NullOr(Command.SpanContext)
+  }
 })
 export type WarehouseMsg = typeof WarehouseMessage.Type
 
@@ -211,26 +215,36 @@ const issuePendingAction = (
   options: {
     readonly simulateConflict: boolean
     readonly simulateExpired: boolean
-    readonly originSpan: CommandTrace.SpanPointer | null
+    readonly parentSpan: Command.SpanContext | null
   }
 ) => {
   const intent = intentOfAction(action)
-  const onFailure = (failure: Warehouse.WarehouseCommandFailure, fromBlockDialog = false) =>
-    WarehouseMessage.FailedAction({ retry: action, intent, failure, fromBlockDialog })
+  const onFailure = (error: Warehouse.WarehouseDomainError, span: Command.SpanContext, fromBlockDialog = false) =>
+    WarehouseMessage.FailedAction({
+      retry: action,
+      intent,
+      error,
+      failureSpan: CommandTrace.normalizeSpan(span),
+      fromBlockDialog
+    })
 
   switch (action._tag) {
     case "RetryUnblock":
       return WarehouseCommands.UnblockCart.make({
         cartId: action.cartId,
         simulateConflict: options.simulateConflict,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.afterRefetch("2 seconds"),
         Command.match({
-          onSuccess: ({ value, span }) =>
-            WarehouseMessage.SucceededUnblock({ cartId: value.id, cartCode: value.code, span }),
-          onFailure: (failure) => onFailure(failure)
+          onSuccess: (value, span) =>
+            WarehouseMessage.SucceededUnblock({
+              cartId: value.id,
+              cartCode: value.code,
+              span: CommandTrace.normalizeSpan(span)
+            }),
+          onFailure: (error, span) => onFailure(error, span)
         })
       )
     case "RetryBlock":
@@ -238,67 +252,75 @@ const issuePendingAction = (
         cartId: action.cartId,
         reason: action.reason,
         note: action.note,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: ({ value, span }) =>
+          onSuccess: (value, span) =>
             WarehouseMessage.SucceededBlock({
               cartCode: value.code,
               reason: action.reason,
-              span
+              span: CommandTrace.normalizeSpan(span)
             }),
-          onFailure: (failure) => onFailure(failure, true)
+          onFailure: (error, span) => onFailure(error, span, true)
         })
       )
     case "RetryPreflightRelease":
       return WarehouseCommands.PreflightReleaseCart.make({
         cartId: action.cartId,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: ({ value, span }) => WarehouseMessage.SucceededPreflightRelease({ preflight: value, span }),
-          onFailure: (failure) => onFailure(failure)
+          onSuccess: (preflight, span) =>
+            WarehouseMessage.SucceededPreflightRelease({
+              preflight,
+              span: CommandTrace.normalizeSpan(span)
+            }),
+          onFailure: (error, span) => onFailure(error, span)
         })
       )
     case "RetryRelease":
       return WarehouseCommands.ReleaseCart.make({
         cartId: action.preflight.cartId,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: ({ value, span }) =>
+          onSuccess: (value, span) =>
             WarehouseMessage.SucceededRelease({
               cartCode: value.cart.code,
               clearedPicks: value.clearedPicks,
-              span
+              span: CommandTrace.normalizeSpan(span)
             }),
-          onFailure: (failure) => onFailure(failure)
+          onFailure: (error, span) => onFailure(error, span)
         })
       )
     case "RetryPreflightDispatch":
       return WarehouseCommands.PreflightDispatchCart.make({
         cartId: action.cartId,
         simulateConflict: options.simulateConflict,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: ({ value, span }) => WarehouseMessage.SucceededPreflightDispatch({ preflight: value, span }),
-          onFailure: (failure) => onFailure(failure)
+          onSuccess: (preflight, span) =>
+            WarehouseMessage.SucceededPreflightDispatch({
+              preflight,
+              span: CommandTrace.normalizeSpan(span)
+            }),
+          onFailure: (error, span) => onFailure(error, span)
         })
       )
     case "RetryDispatchStream":
       return WarehouseCommands.DispatchCartBatch.make({
         cartId: action.preflight.cartId,
         auditNote: action.auditNote,
-        simulateExpired: options.simulateExpired,
-        originSpan: options.originSpan
+        simulateExpired: options.simulateExpired
       }).pipe(
+        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: ({ value, span }) =>
+          onSuccess: (value, span) =>
             WarehouseMessage.ProgressedDispatch({
               cartId: action.preflight.cartId,
               cartCode: action.preflight.cartCode,
@@ -306,9 +328,9 @@ const issuePendingAction = (
               completed: value.completed,
               total: value.total,
               batchId: value.batchId,
-              span
+              span: CommandTrace.normalizeSpan(span)
             }),
-          onFailure: (failure) => onFailure(failure)
+          onFailure: (error, span) => onFailure(error, span)
         })
       )
   }
@@ -394,31 +416,37 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
   const startPendingAction = (
     action: PendingRetryAction,
-    originSpan: CommandTrace.SpanPointer | null,
+    parentSpan: Command.SpanContext | null,
     overrides?: {
       readonly simulateExpired?: boolean
       readonly clearSessionPrompt?: boolean
-      readonly nextOriginSpan?: CommandTrace.SpanPointer | null
+      readonly nextOriginSpan?: Command.SpanContext | null
       readonly blockFormSubmitted?: SchemaForm.FormState<Warehouse.BlockCartFormValues>
     }
   ) => {
     const model = $.model
     const intent = intentOfAction(action)
+    const isFreshAction =
+      parentSpan === null && overrides?.clearSessionPrompt !== true && overrides?.nextOriginSpan === undefined
     const extraEvolve = {
       ...(overrides?.clearSessionPrompt === true ? { sessionPrompt: null } : {}),
-      ...(overrides?.nextOriginSpan !== undefined ? { lastOriginSpan: overrides.nextOriginSpan } : {})
+      ...(isFreshAction
+        ? { lastOriginSpan: null, lastExecutionSpan: null }
+        : overrides?.nextOriginSpan !== undefined
+          ? { lastOriginSpan: overrides.nextOriginSpan }
+          : {})
     }
     const effect = issuePendingAction(action, {
       simulateConflict: model.simCheckoutConflict,
       simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired,
-      originSpan
+      parentSpan
     })
     switch (action._tag) {
       case "RetryUnblock":
         return $.evolve({
           ...extraEvolve,
           lastRetry: action,
-          flow: WarehouseFlow.start(model.flow, intent, originSpan, null)
+          flow: WarehouseFlow.start(model.flow, intent, parentSpan, null)
         }).run(effect)
       case "RetryBlock": {
         const blockDialog =
@@ -428,13 +456,14 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
                 ...model.blockDialog,
                 ...(overrides?.blockFormSubmitted === undefined ? {} : { form: overrides.blockFormSubmitted }),
                 submitting: true,
-                failure: null
+                failure: null,
+                failureSpan: null
               }
         return $.evolve({
           ...extraEvolve,
           blockDialog,
           lastRetry: action,
-          flow: blockDialog === null ? WarehouseFlow.start(model.flow, intent, originSpan, null) : model.flow
+          flow: blockDialog === null ? WarehouseFlow.start(model.flow, intent, parentSpan, null) : model.flow
         }).run(effect)
       }
       case "RetryPreflightRelease":
@@ -453,10 +482,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           ...extraEvolve,
           releaseAlert: model.releaseAlert === null ? null : { ...model.releaseAlert, submitting: true },
           lastRetry: action,
-          flow: WarehouseFlow.start(model.flow, intent, originSpan, null)
+          flow: WarehouseFlow.start(model.flow, intent, parentSpan, null)
         }).run(effect)
       case "RetryDispatchStream": {
-        const flow = WarehouseFlow.start(model.flow, intent, originSpan, {
+        const flow = WarehouseFlow.start(model.flow, intent, parentSpan, {
           cartId: action.preflight.cartId,
           cartCode: action.preflight.cartCode,
           step: "validate",
@@ -514,8 +543,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           cartCode,
           form: blockForm.init(Warehouse.defaultBlockCartFormValues),
           submitting: false,
-          originSpan: null,
-          failure: null
+          failure: null,
+          failureSpan: null
         }
       }),
 
@@ -523,14 +552,16 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       updateBlockDialog((dialog) => ({
         ...dialog,
         form: blockForm.update(dialog.form, "reason", (v) => ({ ...v, reason })),
-        failure: null
+        failure: null,
+        failureSpan: null
       })),
 
     ChangedBlockNote: ({ note }) =>
       updateBlockDialog((dialog) => ({
         ...dialog,
         form: blockForm.update(dialog.form, "note", (v) => ({ ...v, note })),
-        failure: null
+        failure: null,
+        failureSpan: null
       })),
 
     BlurredBlockField: ({ path }) =>
@@ -558,7 +589,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           reason: derived.decoded.value.reason,
           note: derived.decoded.value.note
         },
-        dialog.originSpan,
+        null,
         { blockFormSubmitted: submitted }
       )
     },
@@ -595,6 +626,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         preparing: null,
         lastRetry: null,
         lastOriginSpan: span ?? $.model.lastOriginSpan,
+        lastExecutionSpan: null,
         releaseAlert: {
           preflight,
           originSpan: span,
@@ -642,6 +674,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         preparing: null,
         lastRetry: null,
         lastOriginSpan: span ?? $.model.lastOriginSpan,
+        lastExecutionSpan: null,
         dispatchModal: {
           preflight,
           auditNote: "",
@@ -726,9 +759,9 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         : next
     },
 
-    FailedAction: ({ retry, intent, failure, fromBlockDialog }) => {
-      const originSpan = failure.failureSpan ?? $.model.lastOriginSpan
-      if (failure.error._tag === "SessionExpiredError") {
+    FailedAction: ({ retry, intent, error, failureSpan, fromBlockDialog }) => {
+      const pausedOrigin = failureSpan ?? $.model.lastOriginSpan
+      if (error._tag === "SessionExpiredError") {
         const paused = $.evolve({
           preparing: null,
           blockDialog: $.model.blockDialog === null ? null : { ...$.model.blockDialog, submitting: false },
@@ -736,26 +769,28 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           flow: WarehouseFlow.idle,
           sessionPrompt: {
             pending: retry,
-            originSpan,
+            originSpan: pausedOrigin,
             refreshing: false
           },
-          lastOriginSpan: originSpan ?? $.model.lastOriginSpan
+          lastOriginSpan: $.model.lastOriginSpan ?? failureSpan,
+          lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
         })
         return intent._tag === "Dispatch" && $.model.toastsEnabled
           ? paused.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(intent.cartId) })
           : paused
       }
 
-      const description = Warehouse.describeWarehouseFailure(t, failure)
+      const description = Warehouse.describeWarehouseFailure(t, error)
       if (fromBlockDialog && $.model.blockDialog !== null) {
         return sendToast(
           $.evolve({
             blockDialog: {
               ...$.model.blockDialog,
               submitting: false,
-              failure
+              failure: error,
+              failureSpan
             },
-            lastExecutionSpan: failure.failureSpan ?? $.model.lastExecutionSpan
+            lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
           }),
           `action-error-${intent.cartId}`,
           t("warehouse.toastActionError"),
@@ -766,16 +801,16 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
       const nextFlow = WarehouseFlow.failed($.model.flow, {
         intent,
-        error: failure,
-        originSpan: $.model.flow._tag === "Running" ? $.model.flow.originSpan : originSpan,
-        failureSpan: failure.failureSpan
+        error,
+        originSpan: $.model.flow._tag === "Running" ? $.model.flow.originSpan : pausedOrigin,
+        failureSpan
       })
       const nextStep = $.evolve({
         preparing: null,
         releaseAlert: null,
         flow: nextFlow,
         lastRetry: retry,
-        lastExecutionSpan: failure.failureSpan ?? $.model.lastExecutionSpan
+        lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
       })
 
       if (retry._tag === "RetryDispatchStream") {
@@ -805,8 +840,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ClickedRetryLastError: () => {
       const retry = $.model.lastRetry
       if (retry === null) return $.model
-      const originSpan = $.model.flow._tag === "Failed" ? ($.model.flow.failureSpan ?? $.model.flow.originSpan) : null
-      return startPendingAction(retry, originSpan)
+      const parentSpan = $.model.flow._tag === "Failed" ? ($.model.flow.failureSpan ?? $.model.flow.originSpan) : null
+      return startPendingAction(retry, parentSpan)
     },
 
     ClickedDismissBanner: () => $.evolve({ flow: WarehouseFlow.dismiss(), lastRetry: null }),
@@ -818,10 +853,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         sessionPrompt: null,
         flow: WarehouseFlow.failed($.model.flow, {
           intent: intentOfAction(prompt.pending),
-          error: new Warehouse.WarehouseCommandFailure({
-            error: new Warehouse.SessionExpiredError({ action: t("warehouse.sessionDialogDeclined") }),
-            failureSpan: prompt.originSpan
-          }),
+          error: new Warehouse.SessionExpiredError({ action: t("warehouse.sessionDialogDeclined") }),
           originSpan: prompt.originSpan,
           failureSpan: prompt.originSpan
         })
@@ -835,10 +867,13 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         simSessionExpired: false,
         sessionPrompt: { ...prompt, refreshing: true }
       }).run(
-        WarehouseCommands.RefreshSession.make({ originSpan: prompt.originSpan }).pipe(
+        WarehouseCommands.RefreshSession.make().pipe(
+          Command.withParentSpan(prompt.originSpan),
           Command.match({
-            onSuccess: ({ span }) => WarehouseMessage.SucceededSessionRefresh({ span }),
-            onFailure: (failure) => WarehouseMessage.FailedSessionRefresh({ failure })
+            onSuccess: (_result, span) =>
+              WarehouseMessage.SucceededSessionRefresh({ span: CommandTrace.normalizeSpan(span) }),
+            onFailure: (error, span) =>
+              WarehouseMessage.FailedSessionRefresh({ error, failureSpan: CommandTrace.normalizeSpan(span) })
           })
         )
       )
@@ -847,15 +882,15 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     SucceededSessionRefresh: ({ span }) => {
       const prompt = $.model.sessionPrompt
       if (prompt === null) return $.model
-      const nextOrigin = span ?? prompt.originSpan
-      return startPendingAction(prompt.pending, nextOrigin, {
+      const nextParent = span ?? prompt.originSpan
+      return startPendingAction(prompt.pending, nextParent, {
         simulateExpired: false,
         clearSessionPrompt: true,
-        nextOriginSpan: nextOrigin ?? $.model.lastOriginSpan
+        nextOriginSpan: $.model.lastOriginSpan ?? prompt.originSpan ?? nextParent
       })
     },
 
-    FailedSessionRefresh: ({ failure }) => {
+    FailedSessionRefresh: ({ error, failureSpan }) => {
       const prompt = $.model.sessionPrompt
       return $.evolve({
         sessionPrompt: null,
@@ -864,9 +899,11 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
             prompt === null
               ? { _tag: "Unblock", cartId: "session", cartCode: "session" }
               : intentOfAction(prompt.pending),
-          error: failure,
-          failureSpan: failure.failureSpan
-        })
+          error,
+          originSpan: prompt?.originSpan ?? null,
+          failureSpan
+        }),
+        lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
       })
     }
   })
