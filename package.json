@@ -42,5 +42,5 @@
     "tailwindcss": "4.3.5",
     "vite-plus": "1.8.0"
   },
-  "packageManager": "pnpm@12.17.0"
+  "packageManager": "pnpm@12.23.0"
 }
