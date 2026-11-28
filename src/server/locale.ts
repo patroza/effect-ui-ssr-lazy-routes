@@ -58,13 +58,27 @@ const parseAcceptLanguage = (raw: string | undefined): I18n.AppLocale | undefine
   return candidates[0]?.locale
 }
 
+const parseExplicitLocaleHeader = (raw: string | undefined): I18n.AppLocale | undefined => {
+  if (raw === undefined) return undefined
+  const normalized = raw.trim().toLowerCase()
+  if (normalized === "en" || normalized === "de") return normalized
+  return undefined
+}
+
 const localeFromRequest = (req: HttpServerRequest.HttpServerRequest): I18n.AppLocale =>
-  parseRequestCookieLocale(req) ?? parseAcceptLanguage(req.headers["accept-language"]) ?? "en"
+  parseExplicitLocaleHeader(req.headers["x-app-locale"]) ??
+  parseRequestCookieLocale(req) ??
+  parseAcceptLanguage(req.headers["accept-language"]) ??
+  "en"
 
 /**
- * Resolves the active locale for an incoming RPC HTTP request:
- * explicit `locale` cookie first (so browser cookie selection always wins over
- * default `Accept-Language`), else RFC 9110 `Accept-Language`, else `"en"`.
+ * Resolves the active locale for an incoming RPC HTTP request in strict order:
+ * 1. explicit `x-app-locale` header (`"en"` / `"de"`, keeping already-open tabs
+ *    isolated from cookie switches in other tabs),
+ * 2. explicit `locale` cookie (so plain browser fetches honor cookie selection
+ *    over default `Accept-Language`),
+ * 3. RFC 9110 weighted `Accept-Language`,
+ * 4. fallback `"en"`.
  */
 export const requestLocale: Effect.Effect<I18n.AppLocale> = Effect.map(
   Effect.serviceOption(HttpServerRequest.HttpServerRequest),

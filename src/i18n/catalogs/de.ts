@@ -279,7 +279,7 @@ export const catalog: MessageCatalog = {
   "warehouse.toastDispatchError": "Versand für {cartCode} fehlgeschlagen",
   "warehouse.toastActionSuccess": "Lageraktion abgeschlossen",
   "warehouse.toastActionError": "Lageraktion fehlgeschlagen",
-  "warehouse.errorCartInUse": "Wagen {cartCode} ist aktuell an {station} gesperrt und kann nicht freigegeben werden.",
+  "warehouse.errorCartInUse": "Wagen {cartCode} ist aktuell an {station} belegt und kann nicht freigegeben werden.",
   "warehouse.errorSessionExpired": "Sitzung während der Aktion „{action}“ abgelaufen.",
   "warehouse.errorConflictSpot": "Die Ressource {resourceType}: {resourceName} ist durch einen anderen Wagen belegt.",
   "warehouse.errorConflictInUse":

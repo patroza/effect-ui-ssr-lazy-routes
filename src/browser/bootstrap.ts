@@ -55,7 +55,12 @@ export const boot = Effect.fn("boot")(function* (options: BootOptions) {
   const root = yield* mountOrHydrate.pipe(
     Effect.updateService(
       HttpClient.HttpClient,
-      HttpClient.mapRequest(HttpClientRequest.setHeader("accept-language", bcp47))
+      HttpClient.mapRequest(
+        HttpClientRequest.setHeaders({
+          "accept-language": bcp47,
+          "x-app-locale": locale
+        })
+      )
     )
   )
 
