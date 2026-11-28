@@ -37,7 +37,7 @@ describe("i18n catalogs & template formatter", () => {
         cartCode: "CART-204",
         station: "Packstation B"
       })
-    ).toBe("Wagen CART-204 ist aktuell an Packstation B gesperrt und kann nicht freigegeben werden.")
+    ).toBe("Wagen CART-204 ist aktuell an Packstation B belegt und kann nicht freigegeben werden.")
   })
 
   it("localizes SchemaForm labels, validation checks, and AST literal unions for de vs en", () => {
@@ -142,9 +142,17 @@ const extractDynamicEnglishLeaks = (): ReadonlyArray<string> => {
 
 const collectRenderedStrings = (doc: Document, container: Element): string => {
   const parts: Array<string> = [doc.title, container.textContent ?? ""]
-  for (const el of container.querySelectorAll("[placeholder], [aria-label], [alt]")) {
-    for (const attr of ["placeholder", "aria-label", "alt"]) {
+  for (const meta of doc.querySelectorAll('meta[name="description"]')) {
+    const content = meta.getAttribute("content")
+    if (content !== null && content !== "") parts.push(content)
+  }
+  for (const el of container.querySelectorAll("[placeholder], [aria-label], [alt], [title], [value]")) {
+    for (const attr of ["placeholder", "aria-label", "alt", "title"]) {
       const value = el.getAttribute(attr)
+      if (value !== null && value !== "") parts.push(value)
+    }
+    if (!el.matches('input[type="hidden"]')) {
+      const value = el.getAttribute("value")
       if (value !== null && value !== "") parts.push(value)
     }
   }

@@ -121,7 +121,12 @@ export const ssrAt = Effect.fn("ssrAt")(function* (
   }).pipe(
     Effect.updateService(
       HttpClient.HttpClient,
-      HttpClient.mapRequest(HttpClientRequest.setHeader("accept-language", bcp47))
+      HttpClient.mapRequest(
+        HttpClientRequest.setHeaders({
+          "accept-language": bcp47,
+          "x-app-locale": locale
+        })
+      )
     )
   )
   return { side, result }

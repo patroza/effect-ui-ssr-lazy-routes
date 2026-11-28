@@ -557,6 +557,44 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(cookieWinsRpc.status).toBe(200)
     expect(await cookieWinsRpc.text()).toContain("Alle Dienste betriebsbereit")
 
+    // Explicit x-app-locale isolates open tabs from cookie switches in other tabs;
+    // unsupported values fall through to the locale cookie.
+    const explicitEnOverCookieDe = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-app-locale": "en",
+        cookie: "locale=de"
+      },
+      body: statusPayload
+    })
+    expect(explicitEnOverCookieDe.status).toBe(200)
+    expect(await explicitEnOverCookieDe.text()).toContain("All services healthy")
+
+    const explicitDeOverCookieEn = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-app-locale": "de",
+        cookie: "locale=en"
+      },
+      body: statusPayload
+    })
+    expect(explicitDeOverCookieEn.status).toBe(200)
+    expect(await explicitDeOverCookieEn.text()).toContain("Alle Dienste betriebsbereit")
+
+    const unknownHeaderFallsThroughToCookie = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-app-locale": "fr",
+        cookie: "locale=de"
+      },
+      body: statusPayload
+    })
+    expect(unknownHeaderFallsThroughToCookie.status).toBe(200)
+    expect(await unknownHeaderFallsThroughToCookie.text()).toContain("Alle Dienste betriebsbereit")
+
     // RFC 9110 Accept-Language q-value parsing when no locale cookie is present.
     const frThenDeRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
       method: "POST",

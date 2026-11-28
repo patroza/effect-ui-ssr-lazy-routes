@@ -103,7 +103,12 @@ export const renderPageEffect = Effect.fn("renderPage")(function* (
   ).pipe(
     Effect.updateService(
       HttpClient.HttpClient,
-      HttpClient.mapRequest(HttpClientRequest.setHeader("accept-language", bcp47))
+      HttpClient.mapRequest(
+        HttpClientRequest.setHeaders({
+          "accept-language": bcp47,
+          "x-app-locale": locale
+        })
+      )
     ),
     Effect.provide(Router.static({ routes: Routes.AppRoute, url }))
   )
