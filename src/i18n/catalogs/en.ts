@@ -203,9 +203,9 @@ export const catalog: MessageCatalog = {
   "warehouse.pageTitle": "Warehouse Console",
   "warehouse.heading": "Warehouse Command Console",
   "warehouse.subtitle":
-    "MVU Command workflows modeled after macs-holding/scanner: atomic preflight & execution Commands, Signal-free AlertDialog / Dialog gates, automatic runtime tracing, inline streaming progress, and opt-in ToastProvider.",
+    "MVU Command workflows modeled after macs-holding/scanner: atomic preflight & execution Commands, controlled AlertDialog / Dialog gates, upstream-minimal Command.withParentSpan tracing, inline streaming progress, and opt-in ToastProvider.",
   "warehouse.patternSummary":
-    "Model owns confirmation & draft gates · Commands own RPC execution & invalidation · Runtime traces every run automatically with zero span state",
+    "Model owns confirmation & draft gates · Commands own RPC execution & invalidation · Command.withParentSpan unifies multi-step traces in OTel",
   "warehouse.simSessionExpired": "Simulate expired session",
   "warehouse.simCheckoutConflict": "Simulate checkout conflict",
   "warehouse.optInToasts": "Also show toast notifications",
