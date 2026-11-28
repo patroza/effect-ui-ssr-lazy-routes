@@ -235,6 +235,14 @@ export const dispatchStepLabel = (t: I18n.TranslateFn, step: DispatchStepKey): s
   }
 }
 
+const warehouseActionLabel = (t: I18n.TranslateFn, action: string): string => {
+  if (action === "unblockCart") return t("warehouse.actionUnblock")
+  if (action === "blockCart") return t("warehouse.actionBlock")
+  if (action === "releaseCart") return t("warehouse.actionRelease")
+  if (action === "dispatchCart" || action.startsWith("dispatchCart:")) return t("warehouse.actionDispatch")
+  return action
+}
+
 /**
  * Counterpart to `scanner`'s `CommanderErrorRenderers` registry: maps typed
  * warehouse domain failures (and transport failures) into localized user messages.
@@ -251,7 +259,7 @@ export const describeWarehouseFailure = (t: I18n.TranslateFn, failure: Warehouse
     case "CartInUseError":
       return t("warehouse.errorCartInUse", { cartCode: err.cartCode, station: err.station })
     case "SessionExpiredError":
-      return t("warehouse.errorSessionExpired", { action: err.action })
+      return t("warehouse.errorSessionExpired", { action: warehouseActionLabel(t, err.action) })
     case "WarehouseTransportError":
       return t("warehouse.errorRpcUnavailable")
     case "ApiError":

@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
 import * as Design from "../design/classes.ts"
 import * as QueryResult from "../design/queryResult.ts"
+import * as I18n from "../i18n/I18n.ts"
 import * as Routes from "../routes.ts"
 import * as Status from "../status/domain/Status.ts"
 import * as GetStatus from "../status/queries/GetStatus.ts"
@@ -25,7 +26,8 @@ const RefreshStatus = Command.make("RefreshStatus", { args: { mode: Status.Statu
  */
 const renderStatusContent = (
   h: Html.H<typeof StatusPageMessage.Type>,
-  status: QueryResult.ReadyQuery<Status.SystemStatus, unknown>
+  status: QueryResult.ReadyQuery<Status.SystemStatus, unknown>,
+  t: I18n.TranslateFn
 ) =>
   h.div
     .key("status-content")
@@ -34,11 +36,15 @@ const renderStatusContent = (
     .children(
       h.div.class(`${Design.ui.row} justify-between`).children(
         h.div.children(
-          h.p.class("font-medium").attr("data-testid", "status-revision").children(`Revision ${status.data.revision}`),
+          h.p
+            .class("font-medium")
+            .attr("data-testid", "status-revision")
+            .children(t("status.revision", { revision: status.data.revision })),
           h.p.class(Design.ui.muted).attr("data-testid", "status-note").children(status.data.note)
         ),
         QueryResult.refreshButton(h, status, {
-          onRefresh: StatusPageMessage.ClickedRefresh()
+          onRefresh: StatusPageMessage.ClickedRefresh(),
+          t
         })
       ),
       h.ul
@@ -53,7 +59,11 @@ const renderStatusContent = (
                 h.span.children(service.name),
                 h.span
                   .class(Design.ui.muted)
-                  .children(`${service.healthy ? "Healthy" : "Down"} (${service.latencyMs} ms)`)
+                  .children(
+                    service.healthy
+                      ? t("status.serviceHealthy", { latencyMs: service.latencyMs })
+                      : t("status.serviceDown", { latencyMs: service.latencyMs })
+                  )
               )
           )
         )
@@ -61,7 +71,10 @@ const renderStatusContent = (
 
 const StatusPageNoDeps = Html.component({
   name: "StatusPage",
-  props: Schema.Struct({ mode: Schema.optional(Status.StatusMode) }),
+  props: Schema.Struct({
+    mode: Schema.optional(Status.StatusMode),
+    locale: Schema.optionalKey(I18n.AppLocale)
+  }),
   model: Schema.Struct({}),
   message: StatusPageMessage,
   queries: {
@@ -76,30 +89,31 @@ const StatusPageNoDeps = Html.component({
     StatusPageMessage.match(message, {
       ClickedRefresh: () => $.run(RefreshStatus.make({ mode: $.props.mode ?? "ok" }))
     }),
-  head: () => [Head.title("Status")],
+  head: ($) => [Head.title(I18n.translatorFor($.props.locale ?? "en").t("status.pageTitle"))],
   view: (h) => {
+    const { t } = I18n.translatorFor(h.props.locale ?? "en")
     const mode = h.props.mode ?? "ok"
     const modeLinks = h.nav
       .class(Design.ui.row)
-      .attr("aria-label", "Status scenarios")
+      .attr("aria-label", t("status.scenariosAria"))
       .children(
         h.a
           .class(Design.ui.link)
           .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: {} })))
           .attr("aria-current", mode === "ok" ? "page" : undefined)
-          .children("Normal"),
+          .children(t("status.scenarioOk")),
         h.span.class(Design.ui.muted).children("·"),
         h.a
           .class(Design.ui.link)
           .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-ssr" } })))
           .attr("aria-current", mode === "fail-ssr" ? "page" : undefined)
-          .children("SSR error"),
+          .children(t("status.scenarioFailSsr")),
         h.span.class(Design.ui.muted).children("·"),
         h.a
           .class(Design.ui.link)
           .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-refresh" } })))
           .attr("aria-current", mode === "fail-refresh" ? "page" : undefined)
-          .children("SSR OK → refresh error")
+          .children(t("status.scenarioFailRefresh"))
       )
 
     const shell = h.section
@@ -108,13 +122,13 @@ const StatusPageNoDeps = Html.component({
       .attr("data-query", GetStatus.GET_STATUS_QUERY_CHUNK)
       .class(Design.ui.stack)
 
-    const heading = h.h1.class(Design.ui.title).children("System Status")
+    const heading = h.h1.class(Design.ui.title).children(t("status.heading"))
     const status = QueryResult.read(h.queries.status)
     if (QueryResult.isInitial(status)) {
       return shell.children(
         heading,
         modeLinks,
-        h.p.class(Design.ui.muted).attr("data-testid", "status-loading").children("Loading status…")
+        h.p.class(Design.ui.muted).attr("data-testid", "status-loading").children(t("status.loading"))
       )
     }
     if (QueryResult.isFailure(status)) {
@@ -122,10 +136,11 @@ const StatusPageNoDeps = Html.component({
         heading,
         modeLinks,
         QueryResult.errorPanel(h, status, {
-          title: "Couldn't load system status",
+          title: t("status.loadErrorTitle"),
           heading: 2,
           httpStatus: "503",
-          onRetry: StatusPageMessage.ClickedRefresh()
+          onRetry: StatusPageMessage.ClickedRefresh(),
+          t
         })
       )
     }
@@ -134,9 +149,10 @@ const StatusPageNoDeps = Html.component({
       heading,
       modeLinks,
       QueryResult.refreshErrorBanner(h, status, {
-        onRetry: StatusPageMessage.ClickedRefresh()
+        onRetry: StatusPageMessage.ClickedRefresh(),
+        t
       }),
-      renderStatusContent(h, status)
+      renderStatusContent(h, status, t)
     )
   }
 })

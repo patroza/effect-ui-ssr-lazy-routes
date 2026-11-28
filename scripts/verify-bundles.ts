@@ -195,9 +195,25 @@ for (const imported of entry.imports ?? []) {
   check(!pageSources.includes(imported), `entry statically imports page module ${imported}`)
   check(!localeSourcesList.includes(imported), `entry statically imports locale module ${imported}`)
 }
+/** Every dynamic import reachable from `source`'s chunk or any chunk it imports statically. */
+const staticClosureDynamicImports = (source: string): ReadonlySet<string> => {
+  const seen = new Set<string>()
+  const dynamics = new Set<string>()
+  const visit = (key: string): void => {
+    if (seen.has(key)) return
+    seen.add(key)
+    const chunk = manifest[key]
+    if (chunk === undefined) return
+    for (const dyn of chunk.dynamicImports ?? []) dynamics.add(dyn)
+    for (const imported of chunk.imports ?? []) visit(imported)
+  }
+  visit(source)
+  return dynamics
+}
+const entryDynamicImports = staticClosureDynamicImports(Assets.ENTRY_SOURCE)
 for (const source of [...pageSources, ...localeSourcesList]) {
   check(
-    (entry.dynamicImports ?? []).includes(source),
+    entryDynamicImports.has(source),
     `entry doesn't reach ${source} through a dynamic import() (is it imported statically elsewhere?)`
   )
 }
@@ -279,12 +295,23 @@ for (const [needle, label, owner] of localeNeedles) {
 const enChunkFile = localeChunks.find(({ locale }) => locale === "en")?.chunk?.file
 const deChunkFile = localeChunks.find(({ locale }) => locale === "de")?.chunk?.file
 if (enChunkFile !== undefined && deChunkFile !== undefined) {
-  const enAssets = Assets.resolveRouteAssets(manifest, "Warehouse", "en")
-  const deAssets = Assets.resolveRouteAssets(manifest, "Warehouse", "de")
-  check(enAssets.modulePreloads.includes(`/${enChunkFile}`), `Warehouse EN assets missing ${enChunkFile}`)
-  check(!enAssets.modulePreloads.includes(`/${deChunkFile}`), `Warehouse EN assets leaked ${deChunkFile}`)
-  check(deAssets.modulePreloads.includes(`/${deChunkFile}`), `Warehouse DE assets missing ${deChunkFile}`)
-  check(!deAssets.modulePreloads.includes(`/${enChunkFile}`), `Warehouse DE assets leaked ${enChunkFile}`)
+  for (const route of [
+    "Home",
+    "Products",
+    "ProductDetail",
+    "Analytics",
+    "Status",
+    "Order",
+    "Warehouse",
+    "NotFound"
+  ] as const) {
+    const enAssets = Assets.resolveRouteAssets(manifest, route, "en")
+    const deAssets = Assets.resolveRouteAssets(manifest, route, "de")
+    check(enAssets.modulePreloads.includes(`/${enChunkFile}`), `${route} EN assets missing ${enChunkFile}`)
+    check(!enAssets.modulePreloads.includes(`/${deChunkFile}`), `${route} EN assets leaked ${deChunkFile}`)
+    check(deAssets.modulePreloads.includes(`/${deChunkFile}`), `${route} DE assets missing ${deChunkFile}`)
+    check(!deAssets.modulePreloads.includes(`/${enChunkFile}`), `${route} DE assets leaked ${enChunkFile}`)
+  }
 }
 
 // Home and NotFound use no queries, no RPC client and no transitions: neither may statically/transitively import them.

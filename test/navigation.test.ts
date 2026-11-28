@@ -117,7 +117,7 @@ describe("client-side navigation to a route that was not preloaded", () => {
         yield* TestHost.settle
         yield* TestClock.adjust("5 millis")
         yield* TestHost.settle
-        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Orders: 5664")
+        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Orders: 5,664")
         // The page and its tabs are the same nodes: only the active panel's content changed.
         expect(browser.container.querySelector("section")).toBe(section)
         expect(Helpers.byTestId(browser.container, "tab-revenue")).toBe(revenueTab)
@@ -154,7 +154,7 @@ describe("client-side navigation to a route that was not preloaded", () => {
         expect(Helpers.text(browser.container, "h1")).toBe("Field notebook")
         expect((yield* Helpers.portCounts).getProduct).toBe(1)
         yield* Helpers.follow(browser, "/analytics")
-        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237500")
+        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237,500")
         expect((yield* Helpers.portCounts).getAnalytics).toBe(1)
       })
     )

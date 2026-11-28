@@ -16,5 +16,3 @@ export type Product = typeof Product.Type
 
 /** Marker proving which chunk the product schema landed in (see scripts/verify-bundles.ts). */
 export const PRODUCT_SCHEMA_CHUNK = "SENTINEL:product-schema"
-
-export const formatPrice = (priceCents: number): string => `$${(priceCents / 100).toFixed(2)}`

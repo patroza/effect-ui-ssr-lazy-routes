@@ -2,6 +2,7 @@ import { type Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Html } from "@effect/ui/html"
 import { Button } from "@effect/ui-kit"
+import * as I18n from "../i18n/I18n.ts"
 import * as ApiError from "../rpc/domain/ApiError.ts"
 import * as Design from "./classes.ts"
 
@@ -92,14 +93,14 @@ const isApiError = Schema.is(ApiError.ApiError)
  * Formats a failure cause safely for display: surfaces explicit domain `ApiError`
  * messages, while hiding internal transport/defect details (such as socket errors).
  */
-const describeFailure = (cause: Cause.Cause<unknown>): string => {
+const describeFailure = (cause: Cause.Cause<unknown>, t: I18n.TranslateFn): string => {
   // Lazy cause inspect: unwrap the primary error only to reveal typed ApiError text.
   for (const reason of cause.reasons) {
     if (reason._tag === "Fail" && isApiError(reason.error)) {
       return reason.error.message
     }
   }
-  return "Something went wrong while loading data. Please try again."
+  return t("query.genericError")
 }
 
 export interface ErrorPanelOptions<M> {
@@ -109,10 +110,12 @@ export interface ErrorPanelOptions<M> {
   readonly heading?: 1 | 2 | undefined
   readonly httpStatus?: "503" | undefined
   readonly testId?: string | undefined
+  readonly t?: I18n.TranslateFn | undefined
 }
 
 /** Dedicated error component rendered when a query fails with no prior data. */
 export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, options: ErrorPanelOptions<M>) => {
+  const t = options.t ?? I18n.translatorFor("en").t
   const cause = failure.cause
   const heading =
     options.heading === 2
@@ -128,14 +131,14 @@ export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, opti
     })
     .children(
       heading,
-      h.p.class(Design.ui.muted).attr("data-testid", "query-error-message").children(describeFailure(cause)),
+      h.p.class(Design.ui.muted).attr("data-testid", "query-error-message").children(describeFailure(cause, t)),
       options.onRetry === undefined
         ? undefined
         : h.div.children(
             Button(h, { onPress: options.onRetry })
               .class(Design.ui.button)
               .attr("data-testid", "query-error-retry")
-              .children(options.retryLabel ?? "Retry")
+              .children(options.retryLabel ?? t("common.retry"))
           )
     )
 }
@@ -143,6 +146,7 @@ export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, opti
 export interface RefreshErrorBannerOptions<M> {
   readonly onRetry: M
   readonly testId?: string | undefined
+  readonly t?: I18n.TranslateFn | undefined
 }
 
 /** Inline warning shown above preserved SSR/cached data when a client refresh fails. */
@@ -153,6 +157,7 @@ export const refreshErrorBanner = <M>(
 ) => {
   const cause = ready.refreshFailure
   if (cause === undefined) return undefined
+  const t = options.t ?? I18n.translatorFor("en").t
   const waiting = ready.waiting
   return h.div
     .key("refresh-error")
@@ -165,14 +170,14 @@ export const refreshErrorBanner = <M>(
       h.p
         .class(Design.ui.muted)
         .attr("data-testid", "refresh-error-message")
-        .children(`Refresh failed — showing last loaded data: ${describeFailure(cause)}`),
+        .children(t("query.refreshFailed", { message: describeFailure(cause, t) })),
       Button(h, {
         props: { disabled: waiting },
         onPress: options.onRetry
       })
         .class(Design.ui.button)
         .attr("data-testid", "refresh-error-retry")
-        .children(waiting ? "Retrying…" : "Retry refresh")
+        .children(waiting ? t("query.retrying") : t("query.retryRefresh"))
     )
 }
 
@@ -180,6 +185,7 @@ export interface RefreshButtonOptions<M> {
   readonly onRefresh: M
   readonly testId?: string | undefined
   readonly label?: string | undefined
+  readonly t?: I18n.TranslateFn | undefined
 }
 
 /** Consistent manual refresh button backed by `Query.invalidate`. */
@@ -188,6 +194,7 @@ export const refreshButton = <M>(
   state: { readonly waiting: boolean },
   options: RefreshButtonOptions<M>
 ) => {
+  const t = options.t ?? I18n.translatorFor("en").t
   const waiting = state.waiting
   return Button(h, {
     props: { disabled: waiting },
@@ -195,5 +202,5 @@ export const refreshButton = <M>(
   })
     .class(Design.ui.button)
     .attr("data-testid", options.testId ?? "refresh-button")
-    .children(waiting ? "Refreshing…" : (options.label ?? "Refresh"))
+    .children(waiting ? t("query.refreshing") : (options.label ?? t("query.refresh")))
 }

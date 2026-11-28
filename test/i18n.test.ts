@@ -110,7 +110,9 @@ describe("i18n catalogs & template formatter", () => {
       failureSpan: null
     })
     expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("Session expired")
+    expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("blocking cart")
     expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Sitzung abgelaufen")
+    expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Wagen sperren")
 
     const transportFailure = new Warehouse.WarehouseCommandFailure({
       error: new Warehouse.WarehouseTransportError({ reason: "unavailable" }),
@@ -125,22 +127,128 @@ describe("i18n catalogs & template formatter", () => {
   })
 })
 
-describe("/order German SSR & hydration", () => {
-  it.effect("renders and adopts German labels, EUR currency, and 0 refetches via Ssr.ssr", () =>
-    Effect.gen(function* () {
-      const { result } = yield* Helpers.ssrAt("/order", { locale: "de" })
-      expect(result.document.documentElement.lang).toBe("de")
-      expect(result.document.title).toContain("Sonderbestellung")
-      expect(result.html).toContain("Individuelle Studiobestellung")
-      expect(result.html).toContain('data-i18n-chunk="SENTINEL:i18n-de"')
-      expect(result.html).toContain("48,00")
-      expect(result.root.frames()).toEqual(["page"])
-      expect(result.root.fetches()).toEqual([])
-      expect(result.misses).toEqual([])
-    }).pipe(Effect.provide(Helpers.appAt("/order")))
+describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
+  const forbiddenEnglish = [
+    "System Status",
+    "Healthy",
+    "Refresh failed",
+    "Retry refresh",
+    "Couldn't load",
+    "Page not found",
+    "Browse products",
+    "Ask a question",
+    "About this data",
+    "Caster inspection"
+  ] as const
+
+  const deSsrCases = [
+    {
+      url: "/",
+      title: "Start · Effect UI Lazy-Routes",
+      expected: ["Produkte durchsuchen", "Analysen ansehen", "Sonderbestellung aufgeben", "0 Mal geklickt"]
+    },
+    {
+      url: "/products?q=becher",
+      title: "Produkte · Effect UI Lazy-Routes",
+      expected: ["Emaille-Campingbecher", "16,00", "Vergleichen", "1 Produkt."]
+    },
+    {
+      url: "/products/42",
+      title: "Feldnotizbuch · Effect UI Lazy-Routes",
+      expected: ["Feldnotizbuch", "Punktraster", "12,00", "Frage stellen", "← Alle Produkte"]
+    },
+    {
+      url: "/analytics",
+      title: "Analysen · Effect UI Lazy-Routes",
+      expected: ["Umsatz (EUR)", "Bestellungen", "Gesamt Umsatz (EUR): 237.500", "Über diese Daten"]
+    },
+    {
+      url: "/status",
+      title: "Systemstatus · Effect UI Lazy-Routes",
+      expected: [
+        "Systemstatus",
+        "Alle Dienste betriebsbereit",
+        "Katalog-RPC",
+        "Betriebsbereit (12 ms)",
+        "Aktualisieren"
+      ]
+    },
+    {
+      url: "/status?mode=fail-ssr",
+      title: "Systemstatus · Effect UI Lazy-Routes",
+      expected: [
+        "Systemstatus konnte nicht geladen werden",
+        "Status-Backend während SSR nicht verfügbar",
+        "Erneut versuchen"
+      ]
+    },
+    {
+      url: "/status?mode=fail-refresh",
+      title: "Systemstatus · Effect UI Lazy-Routes",
+      expected: ["SSR OK → Aktualisierungsfehler", "Aktualisieren", "Betriebsbereit (12 ms)"]
+    },
+    {
+      url: "/order",
+      title: "Sonderbestellung · Effect UI Lazy-Routes",
+      expected: ["Individuelle Studiobestellung", "48,00", "An Laderampe B abstellen"]
+    },
+    {
+      url: "/warehouse",
+      title: "Lagerkonsole · Effect UI Lazy-Routes",
+      expected: ["Lager-Command-Konsole", "Rollenprüfung", "Freigeben", "Sperren…"]
+    },
+    {
+      url: "/nope",
+      title: "Seite nicht gefunden · Effect UI Lazy-Routes",
+      expected: ["Seite nicht gefunden", "Unter /nope wurde nichts gefunden.", "Zurück zur Startseite"]
+    }
+  ] as const
+
+  it.effect.each(deSsrCases)(
+    "renders and adopts German SSR for $url with 0 fallbacks, 0 refetches, and no English leaks",
+    ({ expected, title, url }) =>
+      Effect.gen(function* () {
+        const { result } = yield* Helpers.ssrAt(url, { locale: "de" })
+        expect(result.document.documentElement.lang).toBe("de")
+        expect(result.document.title).toBe(title)
+        expect(result.html).toContain('data-i18n-chunk="SENTINEL:i18n-de"')
+        expect(result.root.frames()).toEqual(["page"])
+        expect(result.root.fetches()).toEqual([])
+        expect(result.misses).toEqual([])
+        for (const snippet of expected) {
+          expect(result.html, `${url} missing "${snippet}"`).toContain(snippet)
+        }
+        for (const leak of forbiddenEnglish) {
+          expect(result.html, `${url} leaked English "${leak}"`).not.toContain(leak)
+        }
+      }).pipe(Effect.provide(Helpers.appAt(url)))
   )
 
-  it.layer(Helpers.browserEnv, { buildPerTest: true })("browser hydration in locale=de", (it) => {
+  it.effect("hydrates /status?mode=fail-refresh in DE, shows German refresh error & retry, and recovers cleanly", () =>
+    Effect.gen(function* () {
+      const { result } = yield* Helpers.ssrAt("/status?mode=fail-refresh", { locale: "de" })
+      expect(Helpers.text(result.container, '[data-testid="status-revision"]')).toBe("Revision 1")
+
+      Helpers.click(Helpers.byTestId(result.container, "refresh-button"))
+      yield* Helpers.settleFrames
+      yield* TestClock.adjust("5 millis")
+      yield* TestHost.settle
+
+      const bannerMsg = Helpers.text(result.container, '[data-testid="refresh-error-message"]') ?? ""
+      expect(bannerMsg).toContain("Aktualisierung fehlgeschlagen")
+      expect(bannerMsg).toContain("Zeitüberschreitung beim Upstream-Status")
+      expect(Helpers.text(result.container, '[data-testid="refresh-error-retry"]')).toBe("Erneut aktualisieren")
+
+      Helpers.click(Helpers.byTestId(result.container, "refresh-error-retry"))
+      yield* Helpers.settleFrames
+      yield* TestClock.adjust("5 millis")
+      yield* TestHost.settle
+      expect(Helpers.text(result.container, '[data-testid="status-revision"]')).toBe("Revision 2")
+      expect(result.container.querySelector('[data-testid="refresh-error"]')).toBeNull()
+    }).pipe(Effect.provide(Helpers.appAt("/status?mode=fail-refresh")))
+  )
+
+  it.layer(Helpers.browserEnv, { buildPerTest: true })("browser hydration & CSR navigation in locale=de", (it) => {
     it.effect("hydrates German /order DOM without losing nodes or triggering RPCs", () =>
       Effect.gen(function* () {
         const browser = yield* Helpers.hydrateFromServer("/order", { locale: "de" })
@@ -160,6 +268,45 @@ describe("/order German SSR & hydration", () => {
         yield* TestClock.adjust("5 millis")
         yield* TestHost.settle
         expect(Helpers.text(browser.container, '[data-testid="project-code-error"]')).toContain("bereits vergeben")
+      })
+    )
+
+    it.effect("keeps German UI and German RPC payloads across CSR navigation through every route", () =>
+      Effect.gen(function* () {
+        const browser = yield* Helpers.hydrateFromServer("/", { locale: "de" })
+        expect(browser.container.textContent).toContain("Produkte durchsuchen")
+
+        yield* Helpers.follow(browser, "/status")
+        expect(browser.container.textContent).toContain("Alle Dienste betriebsbereit")
+        expect(browser.container.textContent).toContain("Katalog-RPC")
+        expect(browser.container.textContent).toContain("Betriebsbereit (12 ms)")
+
+        yield* Helpers.follow(browser, "/products")
+        expect(browser.container.textContent).toContain("Feldnotizbuch")
+        expect(browser.container.textContent).toContain("Emaille-Campingbecher")
+        expect(browser.container.textContent).toContain("6 Produkte.")
+
+        yield* Helpers.follow(browser, "/products/42")
+        expect(Helpers.text(browser.container, "h1")).toBe("Feldnotizbuch")
+        expect(browser.container.textContent).toContain("Frage stellen")
+        expect(browser.container.textContent).toContain("12,00")
+
+        yield* Helpers.follow(browser, "/analytics")
+        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Gesamt Umsatz (EUR): 237.500")
+        expect(browser.container.textContent).toContain("Über diese Daten")
+        const chartSrc = Helpers.byTestId(browser.container, "analytics-chart").getAttribute("src") ?? ""
+        expect(decodeURIComponent(chartSrc)).toContain(">Mär</text>")
+        expect(decodeURIComponent(chartSrc)).toContain(">Okt</text>")
+
+        // Navigate programmatically to an unknown route to verify localized NotFoundPage over CSR.
+        const missingLink = document.createElement("a")
+        missingLink.setAttribute("href", "/nope")
+        browser.container.append(missingLink)
+        Helpers.click(missingLink)
+        yield* TestHost.settle
+        yield* Helpers.chunkLoaded(browser.side, "/nope")
+        expect(Helpers.text(browser.container, "h1")).toBe("Seite nicht gefunden")
+        expect(browser.container.textContent).toContain("Unter /nope wurde nichts gefunden.")
       })
     )
   })

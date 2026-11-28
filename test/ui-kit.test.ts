@@ -144,12 +144,12 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
           orders: container.querySelector('[data-testid="tab-orders"]')
         }))
         const { container, before } = browser
-        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237500")
+        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237,500")
 
         Helpers.click(Helpers.byTestId(container, "tab-orders"))
         yield* Helpers.settleFrames
         yield* roundTrip
-        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Orders: 5664")
+        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Orders: 5,664")
         expect(container.querySelector('[role="tablist"]')).toBe(before.list)
         expect(Helpers.byTestId(container, "tab-revenue")).toBe(before.revenue)
         expect(Helpers.byTestId(container, "tab-orders")).toBe(before.orders)
@@ -159,7 +159,7 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
 
         Helpers.click(Helpers.byTestId(container, "tab-revenue")) // back: served from the (adopted) query cache
         yield* Helpers.settleFrames
-        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237500")
+        expect(Helpers.text(container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237,500")
         yield* Helpers.runOutTheClock
         expect((yield* Helpers.portCounts).getAnalytics).toBe(1)
       })

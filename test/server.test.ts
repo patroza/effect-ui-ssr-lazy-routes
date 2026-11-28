@@ -512,6 +512,40 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(htmlDe).toContain('lang="de"')
     expect(htmlDe).toContain('data-i18n-chunk="SENTINEL:i18n-de"')
     expect(htmlDe).toContain("Lager-Command-Konsole")
+    expect(htmlDe).toContain("Rollenprüfung")
+
+    // Reverse state: switch DE -> EN via POST /locale and verify English SSR is restored.
+    const switchBackRes = await fetch(`http://127.0.0.1:${port}/locale`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "locale=en&next=/warehouse",
+      redirect: "manual"
+    })
+    expect(switchBackRes.status).toBe(303)
+    expect(switchBackRes.headers.get("location")).toBe("/warehouse")
+    expect(switchBackRes.headers.get("set-cookie")).toContain("locale=en")
+
+    const ssrEn = await fetch(`http://127.0.0.1:${port}/warehouse`, {
+      headers: { cookie: "locale=en" }
+    })
+    const htmlEn = await ssrEn.text()
+    expect(ssrEn.status).toBe(200)
+    expect(htmlEn).toContain('lang="en"')
+    expect(htmlEn).toContain('data-i18n-chunk="SENTINEL:i18n-en"')
+    expect(htmlEn).toContain("Warehouse Command Console")
+    expect(htmlEn).toContain("Caster inspection")
+
+    // Cookie fallback on RPC when Accept-Language is omitted.
+    const deStatusRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: "locale=de"
+      },
+      body: JSON.stringify({ _tag: "Request", id: "1", tag: "getStatus", payload: { mode: "ok" }, headers: [] })
+    })
+    expect(deStatusRpc.status).toBe(200)
+    expect(await deStatusRpc.text()).toContain("Alle Dienste betriebsbereit")
 
     const deOrderRes = await fetch(`http://127.0.0.1:${port}/rpc/order`, {
       method: "POST",

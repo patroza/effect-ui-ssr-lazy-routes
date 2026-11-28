@@ -345,21 +345,63 @@ try {
     `${evilLocaleRedirect.status} location=${evilLocaleRedirect.headers.get("location") ?? "(none)"}`
   )
 
-  const warehouseDeRes = await fetch(`${base}/warehouse`, {
-    headers: { cookie: "locale=de" }
+  for (const deCheck of [
+    { path: "/warehouse", status: 200, snippet: "Lager-Command-Konsole", secondary: "Rollenprüfung" },
+    { path: "/status", status: 200, snippet: "Alle Dienste betriebsbereit", secondary: "Katalog-RPC" },
+    {
+      path: "/status?mode=fail-ssr",
+      status: 503,
+      snippet: "Systemstatus konnte nicht geladen werden",
+      secondary: "Status-Backend während SSR nicht verfügbar"
+    },
+    { path: "/products", status: 200, snippet: "Feldnotizbuch", secondary: "Emaille-Campingbecher" },
+    { path: "/analytics", status: 200, snippet: "Gesamt Umsatz (EUR): 237.500", secondary: "Über diese Daten" }
+  ]) {
+    const res = await fetch(`${base}${deCheck.path}`, { headers: { cookie: "locale=de" } })
+    const html = await res.text()
+    const preloads = [...html.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1] ?? "")
+    const ok =
+      res.status === deCheck.status &&
+      html.includes('lang="de"') &&
+      html.includes('data-i18n-chunk="SENTINEL:i18n-de"') &&
+      html.includes(deCheck.snippet) &&
+      html.includes(deCheck.secondary) &&
+      preloads.some((href) => /\/de-.*\.js$/.test(href)) &&
+      !preloads.some((href) => /\/en-.*\.js$/.test(href))
+    report(ok, `GET ${deCheck.path} (Cookie: locale=de)`, `status=${res.status} lang=de`)
+  }
+
+  // Reverse state: switch DE -> EN via POST /locale and verify English SSR is restored.
+  const localeSwitchEn = await fetch(`${base}/locale`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "locale=en&next=/warehouse",
+    redirect: "manual"
   })
-  const warehouseDeHtml = await warehouseDeRes.text()
-  const dePreloads = [...warehouseDeHtml.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map(
+  report(
+    localeSwitchEn.status === 303 &&
+      localeSwitchEn.headers.get("location") === "/warehouse" &&
+      (localeSwitchEn.headers.get("set-cookie") ?? "").includes("locale=en"),
+    "POST /locale (en)",
+    `${localeSwitchEn.status} location=${localeSwitchEn.headers.get("location") ?? "(none)"}`
+  )
+
+  const warehouseEnRes = await fetch(`${base}/warehouse`, {
+    headers: { cookie: "locale=en" }
+  })
+  const warehouseEnHtml = await warehouseEnRes.text()
+  const enPreloads = [...warehouseEnHtml.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map(
     (m) => m[1] ?? ""
   )
-  const warehouseDeOk =
-    warehouseDeRes.status === 200 &&
-    warehouseDeHtml.includes('lang="de"') &&
-    warehouseDeHtml.includes('data-i18n-chunk="SENTINEL:i18n-de"') &&
-    warehouseDeHtml.includes("Lager-Command-Konsole") &&
-    dePreloads.some((href) => /\/de-.*\.js$/.test(href)) &&
-    !dePreloads.some((href) => /\/en-.*\.js$/.test(href))
-  report(warehouseDeOk, "GET /warehouse (Cookie: locale=de)", `status=${warehouseDeRes.status} lang=de`)
+  const warehouseEnOk =
+    warehouseEnRes.status === 200 &&
+    warehouseEnHtml.includes('lang="en"') &&
+    warehouseEnHtml.includes('data-i18n-chunk="SENTINEL:i18n-en"') &&
+    warehouseEnHtml.includes("Warehouse Command Console") &&
+    warehouseEnHtml.includes("Caster inspection") &&
+    enPreloads.some((href) => /\/en-.*\.js$/.test(href)) &&
+    !enPreloads.some((href) => /\/de-.*\.js$/.test(href))
+  report(warehouseEnOk, "GET /warehouse (Cookie: locale=en)", `status=${warehouseEnRes.status} lang=en`)
 
   // Live Effect RPC over HTTP (`POST /rpc/warehouse`).
   const carts = await runRpc(WarehouseRpcs.WarehouseRpcs, "/rpc/warehouse", (client) => client.getWarehouseCarts())

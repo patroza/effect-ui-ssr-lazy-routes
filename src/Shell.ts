@@ -18,8 +18,8 @@ const isCurrent = (linkTag: Routes.AppRouteTag, route: Routes.AppRouteValue): bo
 export const createShell =
   (pages: Pages.Pages) =>
   <M>(h: Html.H<M>, route: Routes.AppRouteValue, locale: I18n.AppLocale = "en") => {
-    const fallback = Loading.pageFallback(h)
     const { t } = I18n.translatorFor(locale)
+    const fallback = Loading.pageFallback(h, t)
     const currentHref = Routes.AppRoute.print(route)
     const links = [
       { tag: "Home", href: Routes.AppRoute.print(Routes.AppRoute.Home()), label: t("nav.home") },
@@ -85,19 +85,20 @@ export const createShell =
         // Key by `printPath` (no search): a new path mounts a fresh page, while
         // a search change updates the live page in place with new props.
         Routes.AppRoute.match(route, {
-          Home: (r) => pages.Home(h, { key: Routes.AppRoute.printPath(r), fallback }),
-          Products: (r) => pages.Products(h, { key: Routes.AppRoute.printPath(r), props: { route: r }, fallback }),
+          Home: (r) => pages.Home(h, { key: Routes.AppRoute.printPath(r), props: { locale }, fallback }),
+          Products: (r) =>
+            pages.Products(h, { key: Routes.AppRoute.printPath(r), props: { route: r, locale }, fallback }),
           ProductDetail: (r) =>
             pages.ProductDetail(h, {
               key: Routes.AppRoute.printPath(r),
-              props: { id: r.params.id },
+              props: { id: r.params.id, locale },
               fallback
             }),
-          Analytics: (r) => pages.Analytics(h, { key: Routes.AppRoute.printPath(r), fallback }),
+          Analytics: (r) => pages.Analytics(h, { key: Routes.AppRoute.printPath(r), props: { locale }, fallback }),
           Status: (r) =>
             pages.Status(h, {
               key: Routes.AppRoute.printPath(r),
-              props: { mode: r.search.mode },
+              props: { mode: r.search.mode, locale },
               fallback
             }),
           Order: (r) => pages.Order(h, { key: Routes.AppRoute.printPath(r), props: { locale }, fallback }),
@@ -105,7 +106,7 @@ export const createShell =
           NotFound: (r) =>
             pages.NotFound(h, {
               key: Routes.AppRoute.printPath(r),
-              props: { path: Routes.AppRoute.printPath(r) },
+              props: { path: Routes.AppRoute.printPath(r), locale },
               fallback
             })
         })

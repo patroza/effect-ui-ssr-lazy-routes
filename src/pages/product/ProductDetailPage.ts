@@ -4,6 +4,7 @@ import { Button, Dialog, Input } from "@effect/ui-kit"
 import { Effect, Layer, Option, Schema } from "effect"
 import * as Design from "../../design/classes.ts"
 import * as QueryResult from "../../design/queryResult.ts"
+import * as I18n from "../../i18n/I18n.ts"
 import * as Status from "../../lib/status.ts"
 import * as BookmarkProduct from "../../product/commands/BookmarkProduct.ts"
 import * as Product from "../../product/domain/Product.ts"
@@ -32,7 +33,10 @@ const RefreshProduct = Command.make("RefreshProduct", { args: { id: Schema.Strin
 
 const ProductDetailPageNoDeps = Html.component({
   name: "ProductDetailPage",
-  props: Schema.Struct({ id: Schema.String }),
+  props: Schema.Struct({
+    id: Schema.String,
+    locale: Schema.optionalKey(I18n.AppLocale)
+  }),
   model: Schema.Struct({
     quantity: Schema.Finite,
     bookmark: Schema.Literals(["Idle", "Saving", "Saved", "Failed"]),
@@ -74,17 +78,27 @@ const ProductDetailPageNoDeps = Html.component({
       ClickedRefresh: () => $.run(RefreshProduct.make({ id: $.props.id }))
     }),
   head: ($) => {
+    const { t } = I18n.translatorFor($.props.locale ?? "en")
     const product = QueryResult.read($.queries.product)
     if (!QueryResult.isReady(product)) {
-      return [Head.title("Product")]
+      return [Head.title(t("productDetail.pageTitleFallback"))]
     }
-    return [Head.title(Option.match(product.data, { onNone: () => "Unknown product", onSome: (p) => p.name }))]
+    return [
+      Head.title(
+        Option.match(product.data, {
+          onNone: () => t("productDetail.unknownTitle"),
+          onSome: (p) => p.name
+        })
+      )
+    ]
   },
   view: (h, model) => {
+    const i18n = I18n.translatorFor(h.props.locale ?? "en")
+    const { formatCurrency, t } = i18n
     const back = h.a
       .class(Design.ui.link)
       .attr("href", Routes.AppRoute.print(Routes.AppRoute.Products({ search: {} })))
-      .children("← All products")
+      .children(t("productDetail.backToProducts"))
     const shell = h.section
       .attr("data-page-chunk", PRODUCT_DETAIL_PAGE_CHUNK)
       .attr("data-query", GetProduct.GET_PRODUCT_QUERY_CHUNK)
@@ -92,14 +106,15 @@ const ProductDetailPageNoDeps = Html.component({
 
     const result = QueryResult.read(h.queries.product)
     if (QueryResult.isInitial(result)) {
-      return shell.children(h.h1.class(Design.ui.title).children("Loading product…"), back)
+      return shell.children(h.h1.class(Design.ui.title).children(t("productDetail.loadingHeading")), back)
     }
     if (QueryResult.isFailure(result)) {
       return shell.children(
         QueryResult.errorPanel(h, result, {
-          title: "Couldn't load the product",
+          title: t("productDetail.loadErrorTitle"),
           httpStatus: "503",
-          onRetry: ProductDetailPageMessage.ClickedRefresh()
+          onRetry: ProductDetailPageMessage.ClickedRefresh(),
+          t
         }),
         back
       )
@@ -108,10 +123,11 @@ const ProductDetailPageNoDeps = Html.component({
       // `data-http-status` is what `renderPage` reads back to answer 404 for exactly this render.
       return shell.attr(Status.HTTP_STATUS_ATTRIBUTE, "404").children(
         QueryResult.refreshErrorBanner(h, result, {
-          onRetry: ProductDetailPageMessage.ClickedRefresh()
+          onRetry: ProductDetailPageMessage.ClickedRefresh(),
+          t
         }),
-        h.h1.class(Design.ui.title).children("Unknown product"),
-        h.p.class(Design.ui.muted).children(`There is no product "${h.props.id}".`),
+        h.h1.class(Design.ui.title).children(t("productDetail.unknownTitle")),
+        h.p.class(Design.ui.muted).children(t("productDetail.unknownBody", { id: h.props.id })),
         back
       )
     }
@@ -123,7 +139,8 @@ const ProductDetailPageNoDeps = Html.component({
       .attr("aria-busy", String(result.waiting))
       .children(
         QueryResult.refreshErrorBanner(h, result, {
-          onRetry: ProductDetailPageMessage.ClickedRefresh()
+          onRetry: ProductDetailPageMessage.ClickedRefresh(),
+          t
         }),
         h.div
           .key("detail-content")
@@ -133,24 +150,25 @@ const ProductDetailPageNoDeps = Html.component({
               h.h1.class(Design.ui.title).children(product.name),
               QueryResult.refreshButton(h, result, {
                 onRefresh: ProductDetailPageMessage.ClickedRefresh(),
-                testId: "detail-refresh"
+                testId: "detail-refresh",
+                t
               })
             ),
             h.p.class(Design.ui.muted).children(product.blurb),
             h.p
               .attr("data-testid", "detail-total")
               .children(
-                `${model.quantity} × ${Product.formatPrice(product.priceCents)} = ${Product.formatPrice(model.quantity * product.priceCents)}`
+                `${model.quantity} × ${formatCurrency(product.priceCents)} = ${formatCurrency(model.quantity * product.priceCents)}`
               ),
             h.div.class(Design.ui.row).children(
               Button(h, { onPress: ProductDetailPageMessage.ClickedLessQuantity() })
                 .class(Design.ui.button)
-                .attr("aria-label", "Less")
+                .attr("aria-label", t("productDetail.quantityLess"))
                 .attr("data-testid", "detail-less")
                 .children("−"),
               Button(h, { onPress: ProductDetailPageMessage.ClickedMoreQuantity() })
                 .class(Design.ui.button)
-                .attr("aria-label", "More")
+                .attr("aria-label", t("productDetail.quantityMore"))
                 .attr("data-testid", "detail-more")
                 .children("+"),
               Button(h, {
@@ -161,12 +179,12 @@ const ProductDetailPageNoDeps = Html.component({
                 .attr("data-testid", "detail-bookmark")
                 .children(
                   bookmarked
-                    ? "Bookmarked ✓"
+                    ? t("productDetail.bookmarkSaved")
                     : model.bookmark === "Saving"
-                      ? "Saving…"
+                      ? t("productDetail.bookmarkSaving")
                       : model.bookmark === "Failed"
-                        ? "Bookmark failed — retry"
-                        : "Bookmark"
+                        ? t("productDetail.bookmarkFailed")
+                        : t("productDetail.bookmarkIdle")
                 ),
               Dialog(h, {
                 props: { open: model.inquiryOpen },
@@ -180,7 +198,7 @@ const ProductDetailPageNoDeps = Html.component({
                     dialog
                       .trigger(h.button.class(Design.ui.button))
                       .attr("data-testid", "inquiry-trigger")
-                      .children("Ask a question"),
+                      .children(t("productDetail.inquiryTrigger")),
                     dialog.portal(h.dialog)?.children(
                       dialog.backdrop(h.div.class(Design.ui.dialogBackdrop)),
                       dialog.viewport(h.div.class(Design.ui.dialogViewport)).children(
@@ -189,16 +207,20 @@ const ProductDetailPageNoDeps = Html.component({
                           .attr("data-testid", "inquiry-popup")
                           .children(
                             h.div.class(Design.ui.stack).children(
-                              dialog.title(h.h2.class("text-lg font-semibold")).children(`About ${product.name}`),
-                              dialog.description(h.p.class(Design.ui.muted)).children("We usually reply within a day."),
+                              dialog
+                                .title(h.h2.class("text-lg font-semibold"))
+                                .children(t("productDetail.inquiryTitle", { name: product.name })),
+                              dialog
+                                .description(h.p.class(Design.ui.muted))
+                                .children(t("productDetail.inquiryDescription")),
                               Input(h, {
                                 props: { value: model.question },
                                 onUpdate: ({ value }) => ProductDetailPageMessage.UpdatedQuestion({ value })
                               })
                                 .class(Design.ui.input)
                                 .attrs({
-                                  placeholder: "Your question",
-                                  "aria-label": "Your question",
+                                  placeholder: t("productDetail.inquiryPlaceholder"),
+                                  "aria-label": t("productDetail.inquiryPlaceholder"),
                                   "data-testid": "inquiry-input"
                                 }),
                               h.div
@@ -207,11 +229,11 @@ const ProductDetailPageNoDeps = Html.component({
                                   dialog
                                     .close(h.button.class(Design.ui.button))
                                     .attr("data-testid", "inquiry-close")
-                                    .children("Cancel"),
+                                    .children(t("common.cancel")),
                                   Button(h, { onPress: ProductDetailPageMessage.ClickedSendQuestion() })
                                     .class(Design.ui.button)
                                     .attr("data-testid", "inquiry-send")
-                                    .children("Send")
+                                    .children(t("productDetail.inquirySend"))
                                 )
                             )
                           )
@@ -225,7 +247,7 @@ const ProductDetailPageNoDeps = Html.component({
               : h.p
                   .class(Design.ui.muted)
                   .attr("data-testid", "inquiry-sent")
-                  .children(`Question sent: “${model.sentQuestion}”`),
+                  .children(t("productDetail.inquirySent", { question: model.sentQuestion })),
             back
           )
       )

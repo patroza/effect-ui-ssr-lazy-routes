@@ -1,5 +1,6 @@
 import type { Component } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
+import * as I18n from "../i18n/I18n.ts"
 import * as Design from "./classes.ts"
 
 /**
@@ -8,9 +9,9 @@ import * as Design from "./classes.ts"
  * `ssr` frame) to prove it never shows during hydration.
  */
 export const pageFallback =
-  <M>(h: Html.H<M>) =>
+  <M>(h: Html.H<M>, t: I18n.TranslateFn = I18n.translatorFor("en").t) =>
   (result: Component.Lazy.Result) =>
     h.p
       .attr("data-fallback", "loading")
       .class(`animate-pulse ${Design.ui.muted}`)
-      .children(result._tag === "Failure" ? "Couldn't load this page." : "Loading…")
+      .children(result._tag === "Failure" ? t("common.pageLoadFailed") : t("common.loading"))

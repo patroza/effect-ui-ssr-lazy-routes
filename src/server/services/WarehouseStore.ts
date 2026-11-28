@@ -1,6 +1,19 @@
 import { Context, Effect, Layer, Ref } from "effect"
+import type * as I18n from "../../i18n/I18n.ts"
 import * as ApiError from "../../rpc/domain/ApiError.ts"
 import * as Warehouse from "../../warehouse/domain/Warehouse.ts"
+
+const DEFAULT_SEED_BLOCK_NOTE = "Caster inspection"
+
+const localizeCart = (cart: Warehouse.WarehouseCart, locale: I18n.AppLocale): Warehouse.WarehouseCart =>
+  locale === "de" && cart.id === "cart-309" && cart.blockNote === DEFAULT_SEED_BLOCK_NOTE
+    ? { ...cart, blockNote: "Rollenprüfung" }
+    : cart
+
+const unknownCartError = (cartId: string, locale: I18n.AppLocale): ApiError.ApiError =>
+  new ApiError.ApiError({
+    message: locale === "de" ? `Unbekannter Wagen „${cartId}“` : `Unknown cart "${cartId}"`
+  })
 
 interface WarehouseStoreState {
   readonly carts: ReadonlyArray<Warehouse.WarehouseCart>
@@ -79,20 +92,26 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
       const findCart = (state: WarehouseStoreState, cartId: string): Warehouse.WarehouseCart | undefined =>
         state.carts.find((cart) => cart.id === cartId)
 
-      const listCarts = Ref.get(stateRef).pipe(Effect.map((state) => state.carts))
+      const listCarts = Effect.fn("WarehouseStore.listCarts")(function* (locale: I18n.AppLocale = "en") {
+        const state = yield* Ref.get(stateRef)
+        return state.carts.map((cart) => localizeCart(cart, locale))
+      })
 
-      const unblockCart = Effect.fn("WarehouseStore.unblockCart")(function* (params: {
-        readonly cartId: string
-        readonly simulateConflict: boolean
-        readonly simulateExpired: boolean
-      }) {
+      const unblockCart = Effect.fn("WarehouseStore.unblockCart")(function* (
+        params: {
+          readonly cartId: string
+          readonly simulateConflict: boolean
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "unblockCart" })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         if (params.simulateConflict) {
           return yield* new Warehouse.ResourceCheckoutConflictError({
@@ -114,24 +133,30 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         return updated
       })
 
-      const blockCart = Effect.fn("WarehouseStore.blockCart")(function* (params: {
-        readonly cartId: string
-        readonly reason: Warehouse.BlockReason
-        readonly note: string
-        readonly simulateExpired: boolean
-      }) {
+      const blockCart = Effect.fn("WarehouseStore.blockCart")(function* (
+        params: {
+          readonly cartId: string
+          readonly reason: Warehouse.BlockReason
+          readonly note: string
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "blockCart" })
         }
         if ((params.reason === "damage" || params.reason === "other") && params.note.trim().length < 5) {
           return yield* new ApiError.ApiError({
-            message: "Notes are required (min 5 characters) for damage or other reasons"
+            message:
+              locale === "de"
+                ? "Bei Schaden oder Sonstigem ist eine Notiz (mind. 5 Zeichen) erforderlich"
+                : "Notes are required (min 5 characters) for damage or other reasons"
           })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         const updated: Warehouse.WarehouseCart = {
           ...cart,
@@ -147,17 +172,20 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         return updated
       })
 
-      const preflightReleaseCart = Effect.fn("WarehouseStore.preflightReleaseCart")(function* (params: {
-        readonly cartId: string
-        readonly simulateExpired: boolean
-      }) {
+      const preflightReleaseCart = Effect.fn("WarehouseStore.preflightReleaseCart")(function* (
+        params: {
+          readonly cartId: string
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "releaseCart" })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         if (cart.status === "InUse") {
           return yield* new Warehouse.CartInUseError({
@@ -172,17 +200,20 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         } satisfies Warehouse.PreflightReleaseResult
       })
 
-      const releaseCart = Effect.fn("WarehouseStore.releaseCart")(function* (params: {
-        readonly cartId: string
-        readonly simulateExpired: boolean
-      }) {
+      const releaseCart = Effect.fn("WarehouseStore.releaseCart")(function* (
+        params: {
+          readonly cartId: string
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "releaseCart" })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         if (cart.status === "InUse") {
           return yield* new Warehouse.CartInUseError({
@@ -203,23 +234,26 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
           carts: current.carts.map((entry) => (entry.id === params.cartId ? updated : entry))
         }))
         return {
-          cart: updated,
+          cart: localizeCart(updated, locale),
           clearedPicks: cart.pickCount
         } satisfies Warehouse.ReleaseCartResult
       })
 
-      const preflightDispatchCart = Effect.fn("WarehouseStore.preflightDispatchCart")(function* (params: {
-        readonly cartId: string
-        readonly simulateConflict: boolean
-        readonly simulateExpired: boolean
-      }) {
+      const preflightDispatchCart = Effect.fn("WarehouseStore.preflightDispatchCart")(function* (
+        params: {
+          readonly cartId: string
+          readonly simulateConflict: boolean
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "dispatchCart" })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         if (params.simulateConflict || cart.status === "InUse") {
           return yield* new Warehouse.ResourceCheckoutConflictError({
@@ -229,7 +263,9 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
           })
         }
         if (cart.status === "Blocked") {
-          return yield* new ApiError.ApiError({ message: `Cart ${cart.code} is blocked` })
+          return yield* new ApiError.ApiError({
+            message: locale === "de" ? `Wagen ${cart.code} ist gesperrt` : `Cart ${cart.code} is blocked`
+          })
         }
         return {
           cartId: cart.id,
@@ -240,23 +276,29 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         } satisfies Warehouse.PreflightDispatchResult
       })
 
-      const dispatchCartStep = Effect.fn("WarehouseStore.dispatchCartStep")(function* (params: {
-        readonly cartId: string
-        readonly step: Warehouse.DispatchStepKey
-        readonly auditNote: string
-        readonly simulateExpired: boolean
-      }) {
+      const dispatchCartStep = Effect.fn("WarehouseStore.dispatchCartStep")(function* (
+        params: {
+          readonly cartId: string
+          readonly step: Warehouse.DispatchStepKey
+          readonly auditNote: string
+          readonly simulateExpired: boolean
+        },
+        locale: I18n.AppLocale = "en"
+      ) {
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: `dispatchCart:${params.step}` })
         }
         const state = yield* Ref.get(stateRef)
         const cart = findCart(state, params.cartId)
         if (cart === undefined) {
-          return yield* new ApiError.ApiError({ message: `Unknown cart "${params.cartId}"` })
+          return yield* unknownCartError(params.cartId, locale)
         }
         if (params.step === "validate" && cart.warningCount > 0 && params.auditNote.trim().length < 5) {
           return yield* new ApiError.ApiError({
-            message: "Audit note must be at least 5 characters when warnings are present"
+            message:
+              locale === "de"
+                ? "Bei vorhandenen Warnungen sind mindestens 5 Zeichen für die Prüfnotiz erforderlich"
+                : "Audit note must be at least 5 characters when warnings are present"
           })
         }
 

@@ -41,7 +41,7 @@ const createApp = (pages: Pages.Pages) => {
       Router.subscription(Routes.AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route }))
     ],
     head: ({ model }) => [
-      Head.titleTemplate((title) => `${title} · Effect UI lazy routes`),
+      Head.titleTemplate((title) => I18n.translatorFor(model.locale).t("app.titleTemplate", { title })),
       HtmlHead.lang(model.locale)
     ],
     view: (h, { locale, route }) => shell(h, route, locale)
