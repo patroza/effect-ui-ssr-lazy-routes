@@ -1,4 +1,3 @@
-import { Command } from "@effect/ui"
 import { Schema } from "effect"
 
 /** Schema-serializable step progress snapshot carried in `Running` flow state. */
@@ -11,8 +10,8 @@ export type ProgressSnapshot = typeof ProgressSnapshot.Type
 
 /**
  * Explicit MVU state machine union for multi-step Command workflows
- * (`Idle -> Prompting -> Running -> Succeeded | Failed`) preserving drafts,
- * attempt counters, and OTel `Command.SpanContext` correlation across human pauses.
+ * (`Idle -> Prompting -> Running -> Succeeded | Failed`) preserving drafts
+ * and attempt counters across human pauses.
  */
 export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
   | { readonly _tag: "Idle" }
@@ -20,20 +19,17 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly _tag: "Prompting"
       readonly intent: Intent
       readonly draft: Draft
-      readonly originSpan: Command.SpanContext | null
     }
   | {
       readonly _tag: "Running"
       readonly intent: Intent
       readonly attempt: number
-      readonly originSpan: Command.SpanContext | null
       readonly progress: Prog | null
     }
   | {
       readonly _tag: "Succeeded"
       readonly intent: Intent
       readonly result: Res
-      readonly span: Command.SpanContext | null
     }
   | {
       readonly _tag: "Failed"
@@ -41,8 +37,6 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly draft: Draft | null
       readonly error: Err
       readonly attempt: number
-      readonly originSpan: Command.SpanContext | null
-      readonly failureSpan: Command.SpanContext | null
     }
 
 const previousAttempt = <Intent, Draft, Prog, Res, Err>(
@@ -89,37 +83,31 @@ export const makeCommandFlow = <
     Schema.TaggedStruct("Idle", {}),
     Schema.TaggedStruct("Prompting", {
       intent: options.intent,
-      draft: options.draft,
-      originSpan: Schema.NullOr(Command.SpanContext)
+      draft: options.draft
     }),
     Schema.TaggedStruct("Running", {
       intent: options.intent,
       attempt: Schema.Finite,
-      originSpan: Schema.NullOr(Command.SpanContext),
       progress: Schema.NullOr(options.progress)
     }),
     Schema.TaggedStruct("Succeeded", {
       intent: options.intent,
-      result: options.result,
-      span: Schema.NullOr(Command.SpanContext)
+      result: options.result
     }),
     Schema.TaggedStruct("Failed", {
       intent: options.intent,
       draft: Schema.NullOr(options.draft),
       error: options.error,
-      attempt: Schema.Finite,
-      originSpan: Schema.NullOr(Command.SpanContext),
-      failureSpan: Schema.NullOr(Command.SpanContext)
+      attempt: Schema.Finite
     })
   ])
 
   const idle: Flow = { _tag: "Idle" }
 
-  const openPrompt = (intent: Intent, draft: Draft, originSpan: Command.SpanContext | null = null): Flow => ({
+  const openPrompt = (intent: Intent, draft: Draft): Flow => ({
     _tag: "Prompting",
     intent,
-    draft,
-    originSpan
+    draft
   })
 
   const updateDraft = (flow: Flow, updater: (draft: Draft) => Draft): Flow =>
@@ -127,16 +115,10 @@ export const makeCommandFlow = <
 
   const cancelPrompt = (flow: Flow): Flow => (flow._tag === "Prompting" ? idle : flow)
 
-  const start = (
-    flow: Flow,
-    intent: Intent,
-    originSpan: Command.SpanContext | null = null,
-    initialProgress: Prog | null = null
-  ): Flow => ({
+  const start = (flow: Flow, intent: Intent, initialProgress: Prog | null = null): Flow => ({
     _tag: "Running",
     intent,
     attempt: previousAttempt(flow) + 1,
-    originSpan,
     progress: initialProgress
   })
 
@@ -146,18 +128,16 @@ export const makeCommandFlow = <
           _tag: "Running",
           intent: flow.intent,
           attempt: 1,
-          originSpan: flow.originSpan,
           progress: initialProgress
         }
       : flow
 
   const progressed = (flow: Flow, progress: Prog): Flow => (flow._tag === "Running" ? { ...flow, progress } : flow)
 
-  const succeeded = (flow: Flow, intent: Intent, result: Res, span: Command.SpanContext | null = null): Flow => ({
+  const succeeded = (intent: Intent, result: Res): Flow => ({
     _tag: "Succeeded",
     intent,
-    result,
-    span: span ?? (flow._tag === "Running" ? flow.originSpan : null)
+    result
   })
 
   const failed = (
@@ -166,22 +146,13 @@ export const makeCommandFlow = <
       readonly intent: Intent
       readonly error: Err
       readonly draft?: Draft | null | undefined
-      readonly originSpan?: Command.SpanContext | null | undefined
-      readonly failureSpan?: Command.SpanContext | null | undefined
     }
   ): Flow => ({
     _tag: "Failed",
     intent: params.intent,
     draft: params.draft ?? (flow._tag === "Prompting" ? flow.draft : null),
     error: params.error,
-    attempt: Math.max(1, previousAttempt(flow)),
-    originSpan:
-      params.originSpan !== undefined
-        ? params.originSpan
-        : flow._tag === "Running" || flow._tag === "Prompting" || flow._tag === "Failed"
-          ? flow.originSpan
-          : null,
-    failureSpan: params.failureSpan ?? null
+    attempt: Math.max(1, previousAttempt(flow))
   })
 
   const cancelRunning = (flow: Flow): Flow => (flow._tag === "Running" ? idle : flow)

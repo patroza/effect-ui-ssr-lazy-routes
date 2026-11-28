@@ -82,7 +82,7 @@ export class PreflightReleaseCart extends Command.Service<PreflightReleaseCart>(
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
 
-/** Commits cart release after the user confirms the `AlertDialog`, parented via `Command.withParentSpan`. */
+/** Commits cart release after the user confirms the `AlertDialog`. */
 export class ReleaseCart extends Command.Service<ReleaseCart>()("warehouse/ReleaseCart", {
   args: {
     cartId: Schema.String,
@@ -135,8 +135,8 @@ const dispatchSteps: ReadonlyArray<{ readonly index: number; readonly step: Ware
 
 /**
  * Multi-step `stream: true` Command executing the 4 dispatch stages over RPC
- * under a single Command span parented via `Command.withParentSpan`. Supports
- * mid-stream cancellation via `Command.interrupt(DispatchCartBatch, { cartId })`.
+ * under a single runtime Command span. Supports mid-stream cancellation via
+ * `Command.interrupt(DispatchCartBatch, { cartId })`.
  */
 export class DispatchCartBatch extends Command.Service<DispatchCartBatch>()("warehouse/DispatchCartBatch", {
   args: {

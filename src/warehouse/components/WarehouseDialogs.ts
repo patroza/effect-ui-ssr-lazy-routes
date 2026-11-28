@@ -184,9 +184,7 @@ export const renderWarehouseDialogs = (
               blockDialogModel.failure === null
                 ? undefined
                 : CommandResult.commandErrorBanner(h, {
-                    title: Warehouse.describeWarehouseFailure(t, blockDialogModel.failure),
-                    span: blockDialogModel.failureSpan,
-                    traceRefLabel: (traceId) => t("common.traceRef", { traceId })
+                    title: Warehouse.describeWarehouseFailure(t, blockDialogModel.failure)
                   }),
               h.div.class("flex flex-col gap-1.5").children(
                 h.span

@@ -1,4 +1,3 @@
-import type { Command } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
 import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
@@ -9,7 +8,6 @@ import * as JsonString from "../src/lib/jsonString.ts"
 import * as WarehousePage from "../src/pages/WarehousePage.ts"
 import * as Rpc from "../src/server/rpc.ts"
 import * as CommandFlow from "../src/workflow/CommandFlow.ts"
-import * as CommandTrace from "../src/workflow/CommandTrace.ts"
 import * as Helpers from "./helpers.ts"
 
 const TestIntent = Schema.TaggedStruct("Dispatch", { cartId: Schema.String })
@@ -78,14 +76,9 @@ const inProcessWarehouseLayer = () =>
 
 describe("CommandFlow state machine", () => {
   it("transitions cleanly across Idle -> Prompting -> Running -> Succeeded", () => {
-    const origin: Command.SpanContext = {
-      traceId: "11111111111111111111111111111111",
-      spanId: "1111111111111111",
-      sampled: true
-    }
     const intent = { _tag: "Dispatch" as const, cartId: "cart-101" }
 
-    const prompted = Flow.openPrompt(intent, { auditNote: "" }, origin)
+    const prompted = Flow.openPrompt(intent, { auditNote: "" })
     expect(prompted._tag).toBe("Prompting")
 
     const edited = Flow.updateDraft(prompted, () => ({ auditNote: "Checked fragile box" }))
@@ -98,7 +91,6 @@ describe("CommandFlow state machine", () => {
     expect(running._tag).toBe("Running")
     if (running._tag === "Running") {
       expect(running.attempt).toBe(1)
-      expect(running.originSpan).toEqual(origin)
     }
 
     const step2 = Flow.progressed(running, { completed: 2, total: 4, stepKey: "reserve" })
@@ -107,43 +99,29 @@ describe("CommandFlow state machine", () => {
       expect(step2.progress?.stepKey).toBe("reserve")
     }
 
-    const done = Flow.succeeded(step2, intent, { batchId: "BATCH-0001" })
+    const done = Flow.succeeded(intent, { batchId: "BATCH-0001" })
     expect(done).toEqual({
       _tag: "Succeeded",
       intent,
-      result: { batchId: "BATCH-0001" },
-      span: origin
+      result: { batchId: "BATCH-0001" }
     })
   })
 
-  it("preserves draft, originSpan, and increments attempt across failures", () => {
-    const origin: Command.SpanContext = {
-      traceId: "22222222222222222222222222222222",
-      spanId: "2222222222222221",
-      sampled: true
-    }
-    const failSpan: Command.SpanContext = {
-      traceId: "22222222222222222222222222222222",
-      spanId: "2222222222222222",
-      sampled: true
-    }
+  it("preserves draft and increments attempt across failures", () => {
     const intent = { _tag: "Dispatch" as const, cartId: "cart-102" }
 
-    const prompted = Flow.openPrompt(intent, { auditNote: "Keep this draft" }, origin)
+    const prompted = Flow.openPrompt(intent, { auditNote: "Keep this draft" })
     const failed = Flow.failed(prompted, {
       intent,
-      error: { code: "CONFLICT", message: "Cart busy" },
-      failureSpan: failSpan
+      error: { code: "CONFLICT", message: "Cart busy" }
     })
     expect(failed._tag).toBe("Failed")
     if (failed._tag === "Failed") {
       expect(failed.draft).toEqual({ auditNote: "Keep this draft" })
-      expect(failed.originSpan).toEqual(origin)
-      expect(failed.failureSpan).toEqual(failSpan)
       expect(failed.attempt).toBe(1)
     }
 
-    const retried = Flow.start(failed, intent, failSpan)
+    const retried = Flow.start(failed, intent)
     expect(retried._tag).toBe("Running")
     if (retried._tag === "Running") {
       expect(retried.attempt).toBe(2)
@@ -157,22 +135,17 @@ describe("CommandFlow state machine", () => {
   it("round-trips Schema states through JsonString and cleans transient states on restore", () => {
     const codec = JsonString.jsonString(Flow.State)
     const intent = { _tag: "Dispatch" as const, cartId: "cart-204" }
-    const origin: Command.SpanContext = {
-      traceId: "33333333333333333333333333333333",
-      spanId: "3333333333333333",
-      sampled: true
-    }
 
-    const prompting = Flow.openPrompt(intent, { auditNote: "Restored note" }, origin)
+    const prompting = Flow.openPrompt(intent, { auditNote: "Restored note" })
     const decodedPrompt = Schema.decodeSync(codec)(Schema.encodeSync(codec)(prompting))
     expect(decodedPrompt).toEqual(prompting)
     expect(Flow.restore(decodedPrompt)).toEqual(Flow.idle)
     expect(PreservedPromptFlow.restore(decodedPrompt)).toEqual(prompting)
 
-    const running = Flow.start(Flow.idle, intent, origin, { completed: 1, total: 4, stepKey: "validate" })
+    const running = Flow.start(Flow.idle, intent, { completed: 1, total: 4, stepKey: "validate" })
     expect(Flow.restore(running)).toEqual(Flow.idle)
 
-    const succeeded = Flow.succeeded(running, intent, { batchId: "BATCH-0009" })
+    const succeeded = Flow.succeeded(intent, { batchId: "BATCH-0009" })
     const decodedSuccess = Schema.decodeSync(codec)(Schema.encodeSync(codec)(succeeded))
     expect(Flow.restore(decodedSuccess)).toEqual(succeeded)
 
@@ -186,55 +159,9 @@ describe("CommandFlow state machine", () => {
   })
 })
 
-describe("CommandTrace helpers", () => {
-  it("validates, normalizes, formats, and compares Command.SpanContext while rejecting all-zero noSpan", () => {
-    const noSpan: Command.SpanContext = {
-      traceId: "00000000000000000000000000000000",
-      spanId: "0000000000000000",
-      sampled: false
-    }
-    const spanA: Command.SpanContext = {
-      traceId: "abcdef0123456789abcdef0123456789",
-      spanId: "1111111111111111",
-      sampled: true
-    }
-    const spanB: Command.SpanContext = {
-      traceId: "abcdef0123456789abcdef0123456789",
-      spanId: "2222222222222222",
-      sampled: true
-    }
-    const spanOther: Command.SpanContext = {
-      traceId: "fedcba9876543210fedcba9876543210",
-      spanId: "3333333333333333",
-      sampled: true
-    }
-
-    expect(CommandTrace.isValidSpan(null)).toBe(false)
-    expect(CommandTrace.isValidSpan(undefined)).toBe(false)
-    expect(CommandTrace.isValidSpan(noSpan)).toBe(false)
-    expect(CommandTrace.isValidSpan({ traceId: spanA.traceId, spanId: noSpan.spanId, sampled: true })).toBe(false)
-    expect(CommandTrace.isValidSpan({ traceId: noSpan.traceId, spanId: spanA.spanId, sampled: true })).toBe(false)
-    expect(CommandTrace.isValidSpan({ traceId: "", spanId: spanA.spanId, sampled: true })).toBe(false)
-    expect(CommandTrace.isValidSpan(spanA)).toBe(true)
-
-    expect(CommandTrace.normalizeSpan(noSpan)).toBeNull()
-    expect(CommandTrace.normalizeSpan(null)).toBeNull()
-    expect(CommandTrace.normalizeSpan(spanA)).toEqual(spanA)
-
-    expect(CommandTrace.shortTraceRef(noSpan)).toBeUndefined()
-    expect(CommandTrace.shortTraceRef(null)).toBeUndefined()
-    expect(CommandTrace.shortTraceRef(spanA)).toBe("abcdef01")
-
-    expect(CommandTrace.sharesTrace(spanA, spanB)).toBe(true)
-    expect(CommandTrace.sharesTrace(spanA, spanOther)).toBe(false)
-    expect(CommandTrace.sharesTrace(noSpan, noSpan)).toBe(false)
-    expect(CommandTrace.sharesTrace(spanA, null)).toBe(false)
-  })
-})
-
-describe("Native Command.withParentSpan unified workflow tracing", () => {
+describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () => {
   it.effect(
-    "unifies preflight, 30s human think-time, execute, stream, invalidated query refetch, and RPC server spans under one traceId with zero duration inflation and zero SpanLinks",
+    "dynamically propagates each execution Command traceId through RPC server spans and invalidated query refetches, while separate user clicks start independent root traces with zero think-time inflation",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -280,7 +207,7 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
 
         const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
 
-        // Select spans strictly by name and chronological occurrence order (never by the traceId/parentSpanId being asserted).
+        // Select spans strictly by name and chronological occurrence order.
         const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
         const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
         expect(querySpans).toHaveLength(3)
@@ -312,19 +239,24 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
           return
         }
 
-        // Single unified traceId across preflight, execute, invalidated query refetch, and Effect RPC server spans.
-        expect(executeRelease.traceId).toBe(preflightRelease.traceId)
-        expect(parentSpanIdOf(executeRelease)).toBe(preflightRelease.spanId)
-        expect(releaseRefetch.traceId).toBe(preflightRelease.traceId)
-        expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
+        // Preflight and confirm clicks each start their own independent root trace.
+        expect(parentSpanIdOf(preflightRelease)).toBeUndefined()
+        expect(parentSpanIdOf(executeRelease)).toBeUndefined()
+        expect(executeRelease.traceId).not.toBe(preflightRelease.traceId)
+
+        // Preflight propagates into its own RPC server span.
         expect(serverPreflightRelease.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightRelease, preflightRelease.spanId)).toBe(true)
-        expect(serverExecuteRelease.traceId).toBe(preflightRelease.traceId)
+
+        // ReleaseCart dynamically propagates ONE traceId + parent chain through its RPC server span AND invalidated query refetch + server listCarts.
+        expect(serverExecuteRelease.traceId).toBe(executeRelease.traceId)
         expect(hasAncestorSpan(spansById, serverExecuteRelease, executeRelease.spanId)).toBe(true)
-        expect(serverReleaseRefetch.traceId).toBe(preflightRelease.traceId)
+        expect(releaseRefetch.traceId).toBe(executeRelease.traceId)
+        expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
+        expect(serverReleaseRefetch.traceId).toBe(executeRelease.traceId)
         expect(hasAncestorSpan(spansById, serverReleaseRefetch, releaseRefetch.spanId)).toBe(true)
 
-        // Zero SpanLinks — native parenting replaces custom SpanLink wrappers.
+        // Zero SpanLinks.
         expect(preflightRelease.links).toEqual([])
         expect(executeRelease.links).toEqual([])
         expect(releaseRefetch.links).toEqual([])
@@ -362,17 +294,22 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
           return
         }
 
-        expect(executeDispatch.traceId).toBe(preflightDispatch.traceId)
-        expect(parentSpanIdOf(executeDispatch)).toBe(preflightDispatch.spanId)
-        expect(dispatchRefetch.traceId).toBe(preflightDispatch.traceId)
-        expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
+        // Preflight and confirm clicks start independent root traces.
+        expect(parentSpanIdOf(preflightDispatch)).toBeUndefined()
+        expect(parentSpanIdOf(executeDispatch)).toBeUndefined()
+        expect(executeDispatch.traceId).not.toBe(preflightDispatch.traceId)
+
         expect(serverPreflightDispatch.traceId).toBe(preflightDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightDispatch, preflightDispatch.spanId)).toBe(true)
-        expect(serverDispatchRefetch.traceId).toBe(preflightDispatch.traceId)
+
+        // Streaming DispatchCartBatch dynamically propagates ONE traceId across all 4 RPC step spans + invalidated refetch + server listCarts.
+        expect(dispatchRefetch.traceId).toBe(executeDispatch.traceId)
+        expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
+        expect(serverDispatchRefetch.traceId).toBe(executeDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverDispatchRefetch, dispatchRefetch.spanId)).toBe(true)
         expect(executeDispatch.links).toEqual([])
         for (const stepSpan of serverDispatchSteps) {
-          expect(stepSpan.traceId).toBe(preflightDispatch.traceId)
+          expect(stepSpan.traceId).toBe(executeDispatch.traceId)
           expect(hasAncestorSpan(spansById, stepSpan, executeDispatch.spanId)).toBe(true)
         }
         const dispatchThinkGap = executeDispatch.status.startTime - preflightDispatch.status.endTime
@@ -382,7 +319,7 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
   )
 
   it.effect(
-    "unifies SessionExpiredError -> RefreshSession -> replayed Command under one traceId with 3 distinct spanIds",
+    "starts independent root traces for failed action, session refresh, and replayed Command with zero think-time inflation and zero SpanLinks",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -414,24 +351,53 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
           })
         ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
 
+        const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
         const blockSpans = spans.filter((s) => s.name === "warehouse/BlockCart")
         const refreshSpan = spans.find((s) => s.name === "warehouse/RefreshSession")
+        const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
+        const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
 
         expect(blockSpans).toHaveLength(2)
         expect(refreshSpan).toBeDefined()
+        expect(querySpans).toHaveLength(3)
+        expect(serverListSpans).toHaveLength(3)
 
         const firstBlock = blockSpans[0]
         const replayedBlock = blockSpans[1]
-        if (firstBlock === undefined || replayedBlock === undefined || refreshSpan === undefined) return
+        const refetchAfterFirstBlock = querySpans[1]
+        const refetchAfterReplayedBlock = querySpans[2]
+        const serverRefetchAfterReplayedBlock = serverListSpans[2]
+        if (
+          firstBlock?.status._tag !== "Ended" ||
+          replayedBlock?.status._tag !== "Ended" ||
+          refreshSpan?.status._tag !== "Ended" ||
+          refetchAfterFirstBlock === undefined ||
+          refetchAfterReplayedBlock === undefined ||
+          serverRefetchAfterReplayedBlock === undefined
+        ) {
+          return
+        }
 
-        // All 3 phases share ONE traceId with 3 distinct spanIds and strict causal parent chain.
-        expect(refreshSpan.traceId).toBe(firstBlock.traceId)
-        expect(replayedBlock.traceId).toBe(firstBlock.traceId)
-        expect(parentSpanIdOf(refreshSpan)).toBe(firstBlock.spanId)
-        expect(parentSpanIdOf(replayedBlock)).toBe(refreshSpan.spanId)
+        // Each phase starts its own independent root trace with zero manual span plumbing.
+        expect(parentSpanIdOf(firstBlock)).toBeUndefined()
+        expect(parentSpanIdOf(refreshSpan)).toBeUndefined()
+        expect(parentSpanIdOf(replayedBlock)).toBeUndefined()
+        const uniqueTraceIds = new Set([firstBlock.traceId, refreshSpan.traceId, replayedBlock.traceId])
+        expect(uniqueTraceIds.size).toBe(3)
 
-        const uniqueSpanIds = new Set([firstBlock.spanId, refreshSpan.spanId, replayedBlock.spanId])
-        expect(uniqueSpanIds.size).toBe(3)
+        // Each BlockCart run dynamically parents its own invalidated GetWarehouseCarts refetch + server listCarts.
+        expect(refetchAfterFirstBlock.traceId).toBe(firstBlock.traceId)
+        expect(parentSpanIdOf(refetchAfterFirstBlock)).toBe(firstBlock.spanId)
+        expect(refetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
+        expect(parentSpanIdOf(refetchAfterReplayedBlock)).toBe(replayedBlock.spanId)
+        expect(serverRefetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
+        expect(hasAncestorSpan(spansById, serverRefetchAfterReplayedBlock, refetchAfterReplayedBlock.spanId)).toBe(true)
+
+        // Zero think-time inflation and zero SpanLinks.
+        expect(refreshSpan.status.startTime - firstBlock.status.endTime >= 15_000_000_000n).toBe(true)
+        expect(firstBlock.status.endTime - firstBlock.status.startTime < 1_000_000_000n).toBe(true)
+        expect(refreshSpan.status.endTime - refreshSpan.status.startTime < 1_000_000_000n).toBe(true)
+        expect(replayedBlock.status.endTime - replayedBlock.status.startTime < 1_000_000_000n).toBe(true)
         expect(firstBlock.links).toEqual([])
         expect(refreshSpan.links).toEqual([])
         expect(replayedBlock.links).toEqual([])
