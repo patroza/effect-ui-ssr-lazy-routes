@@ -74,7 +74,7 @@ export const catalog: MessageCatalog = {
   "productDetail.inquirySent": "Question sent: “{question}”",
   "analytics.pageTitle": "Analytics",
   "analytics.heading": "Analytics",
-  "analytics.metricRevenue": "Revenue (USD)",
+  "analytics.metricRevenue": "Revenue ({currency})",
   "analytics.metricOrders": "Orders",
   "analytics.loadErrorTitle": "Couldn't load analytics",
   "analytics.chartAlt": "{title} by month",
@@ -153,6 +153,7 @@ export const catalog: MessageCatalog = {
   "order.submitTransportFailed": "Order service is currently unreachable. Please try again.",
   "order.placeholders.projectCode": "autumn-mug-run",
   "order.placeholders.contactEmail": "studio@example.com",
+  "order.placeholders.cardholderName": "Ada Lovelace",
   "order.placeholders.billingZip": "94107",
   "order.placeholders.companyName": "Analytical Engine Co.",
   "order.placeholders.sku": "CUSTOM-SKU",
@@ -278,7 +279,7 @@ export const catalog: MessageCatalog = {
   "warehouse.toastActionSuccess": "Warehouse action completed",
   "warehouse.toastActionError": "Warehouse action failed",
   "warehouse.errorCartInUse": "Cart {cartCode} is currently locked at {station} and cannot be released.",
-  "warehouse.errorSessionExpired": "Session expired while attempting {action}.",
+  "warehouse.errorSessionExpired": "Session expired while {action}.",
   "warehouse.errorConflictSpot": "The {resourceType}: {resourceName} already has a parked cart at this location.",
   "warehouse.errorConflictInUse": "The {resourceType}: {resourceName} cannot be checked out right now (in use).",
   "warehouse.resourceCart": "Picking cart",
@@ -286,8 +287,8 @@ export const catalog: MessageCatalog = {
   "warehouse.errorUnknown": "Warehouse command failed: {message}",
   "warehouse.errorRpcUnavailable": "Warehouse RPC transport error: please check connectivity and retry.",
   "warehouse.bannerCancelled": "Operation cancelled — workflow state restored cleanly.",
-  "warehouse.actionUnblock": "unblocking cart",
-  "warehouse.actionBlock": "blocking cart",
-  "warehouse.actionRelease": "releasing cart",
-  "warehouse.actionDispatch": "dispatching cart"
+  "warehouse.actionUnblock": "unblocking the cart",
+  "warehouse.actionBlock": "blocking the cart",
+  "warehouse.actionRelease": "releasing the cart",
+  "warehouse.actionDispatch": "dispatching the cart"
 }

@@ -1,6 +1,6 @@
 import type { Component } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import * as I18n from "../i18n/I18n.ts"
+import type * as I18n from "../i18n/I18n.ts"
 import * as Design from "./classes.ts"
 
 /**
@@ -9,7 +9,7 @@ import * as Design from "./classes.ts"
  * `ssr` frame) to prove it never shows during hydration.
  */
 export const pageFallback =
-  <M>(h: Html.H<M>, t: I18n.TranslateFn = I18n.translatorFor("en").t) =>
+  <M>(h: Html.H<M>, t: I18n.TranslateFn) =>
   (result: Component.Lazy.Result) =>
     h.p
       .attr("data-fallback", "loading")

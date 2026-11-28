@@ -495,14 +495,16 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(switchRes.headers.get("location")).toBe("/warehouse")
     expect(switchRes.headers.get("set-cookie")).toContain("locale=de")
 
-    const openRedirect = await fetch(`http://127.0.0.1:${port}/locale`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: "locale=de&next=//evil.com/",
-      redirect: "manual"
-    })
-    expect(openRedirect.status).toBe(303)
-    expect(openRedirect.headers.get("location")).toBe("/")
+    for (const unsafeNext of ["//evil.com/", "/%09/evil.com", "/\t/evil.com"]) {
+      const openRedirect = await fetch(`http://127.0.0.1:${port}/locale`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: `locale=de&next=${encodeURIComponent(unsafeNext)}`,
+        redirect: "manual"
+      })
+      expect(openRedirect.status, unsafeNext).toBe(303)
+      expect(openRedirect.headers.get("location"), unsafeNext).toBe("/")
+    }
 
     const ssrDe = await fetch(`http://127.0.0.1:${port}/warehouse`, {
       headers: { cookie: "locale=de" }
@@ -535,17 +537,48 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(htmlEn).toContain("Warehouse Command Console")
     expect(htmlEn).toContain("Caster inspection")
 
-    // Cookie fallback on RPC when Accept-Language is omitted.
-    const deStatusRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+    // Cookie takes precedence over default browser Accept-Language on RPC calls.
+    const statusPayload = JSON.stringify({
+      _tag: "Request",
+      id: "1",
+      tag: "getStatus",
+      payload: { mode: "ok" },
+      headers: []
+    })
+    const cookieWinsRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        cookie: "locale=de"
+        cookie: "locale=de",
+        "accept-language": "en-US,en;q=0.9"
       },
-      body: JSON.stringify({ _tag: "Request", id: "1", tag: "getStatus", payload: { mode: "ok" }, headers: [] })
+      body: statusPayload
     })
-    expect(deStatusRpc.status).toBe(200)
-    expect(await deStatusRpc.text()).toContain("Alle Dienste betriebsbereit")
+    expect(cookieWinsRpc.status).toBe(200)
+    expect(await cookieWinsRpc.text()).toContain("Alle Dienste betriebsbereit")
+
+    // RFC 9110 Accept-Language q-value parsing when no locale cookie is present.
+    const frThenDeRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept-language": "fr,de;q=0.9"
+      },
+      body: statusPayload
+    })
+    expect(frThenDeRpc.status).toBe(200)
+    expect(await frThenDeRpc.text()).toContain("Alle Dienste betriebsbereit")
+
+    const deZeroQEnRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept-language": "de;q=0,en;q=0.5"
+      },
+      body: statusPayload
+    })
+    expect(deZeroQEnRpc.status).toBe(200)
+    expect(await deZeroQEnRpc.text()).toContain("All services healthy")
 
     const deOrderRes = await fetch(`http://127.0.0.1:${port}/rpc/order`, {
       method: "POST",

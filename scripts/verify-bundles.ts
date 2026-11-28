@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
+import { Record as Rec } from "effect"
 import type * as I18n from "../src/i18n/I18n.ts"
 import type * as Routes from "../src/routes.ts"
 import * as Assets from "../src/server/assets.ts"
@@ -295,16 +296,7 @@ for (const [needle, label, owner] of localeNeedles) {
 const enChunkFile = localeChunks.find(({ locale }) => locale === "en")?.chunk?.file
 const deChunkFile = localeChunks.find(({ locale }) => locale === "de")?.chunk?.file
 if (enChunkFile !== undefined && deChunkFile !== undefined) {
-  for (const route of [
-    "Home",
-    "Products",
-    "ProductDetail",
-    "Analytics",
-    "Status",
-    "Order",
-    "Warehouse",
-    "NotFound"
-  ] as const) {
+  for (const route of Rec.keys(Assets.routeSources)) {
     const enAssets = Assets.resolveRouteAssets(manifest, route, "en")
     const deAssets = Assets.resolveRouteAssets(manifest, route, "de")
     check(enAssets.modulePreloads.includes(`/${enChunkFile}`), `${route} EN assets missing ${enChunkFile}`)

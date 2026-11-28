@@ -25,16 +25,6 @@ export const configForLocale = (locale: AppLocale): I18nConfig => LOCALE_CONFIGS
 export const parseLocale = (raw: string | null | undefined): AppLocale =>
   raw?.trim().toLowerCase().startsWith("de") ? "de" : "en"
 
-export const parseLocaleFromCookie = (cookieHeader: string | undefined): AppLocale => {
-  if (cookieHeader === undefined || cookieHeader === "") return "en"
-  for (const part of cookieHeader.split(";")) {
-    const trimmed = part.trim()
-    if (!trimmed.startsWith("locale=")) continue
-    return parseLocale(trimmed.slice("locale=".length))
-  }
-  return "en"
-}
-
 export const localeCookieHeader = (locale: AppLocale): string =>
   `locale=${locale}; Path=/; SameSite=Lax; Max-Age=31536000`
 

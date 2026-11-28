@@ -346,7 +346,10 @@ try {
   )
 
   for (const deCheck of [
-    { path: "/warehouse", status: 200, snippet: "Lager-Command-Konsole", secondary: "Rollenprüfung" },
+    { path: "/", status: 200, snippet: "Produkte durchsuchen", secondary: "Analysen ansehen" },
+    { path: "/products", status: 200, snippet: "Feldnotizbuch", secondary: "Emaille-Campingbecher" },
+    { path: "/products/42", status: 200, snippet: "Feldnotizbuch", secondary: "Frage stellen" },
+    { path: "/analytics", status: 200, snippet: "Umsatz (EUR) gesamt: 237.500", secondary: "Über diese Daten" },
     { path: "/status", status: 200, snippet: "Alle Dienste betriebsbereit", secondary: "Katalog-RPC" },
     {
       path: "/status?mode=fail-ssr",
@@ -354,8 +357,9 @@ try {
       snippet: "Systemstatus konnte nicht geladen werden",
       secondary: "Status-Backend während SSR nicht verfügbar"
     },
-    { path: "/products", status: 200, snippet: "Feldnotizbuch", secondary: "Emaille-Campingbecher" },
-    { path: "/analytics", status: 200, snippet: "Gesamt Umsatz (EUR): 237.500", secondary: "Über diese Daten" }
+    { path: "/order", status: 200, snippet: "Individuelle Studiobestellung", secondary: "Erika Mustermann" },
+    { path: "/warehouse", status: 200, snippet: "Lager-Command-Konsole", secondary: "Rollenprüfung" },
+    { path: "/nope", status: 404, snippet: "Seite nicht gefunden", secondary: "Zurück zur Startseite" }
   ]) {
     const res = await fetch(`${base}${deCheck.path}`, { headers: { cookie: "locale=de" } })
     const html = await res.text()

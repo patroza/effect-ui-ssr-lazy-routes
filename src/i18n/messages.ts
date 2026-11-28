@@ -171,6 +171,7 @@ export const MESSAGE_KEYS = [
   "order.submitTransportFailed",
   "order.placeholders.projectCode",
   "order.placeholders.contactEmail",
+  "order.placeholders.cardholderName",
   "order.placeholders.billingZip",
   "order.placeholders.companyName",
   "order.placeholders.sku",

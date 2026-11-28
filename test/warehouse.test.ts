@@ -45,7 +45,7 @@ describe("/warehouse Scanner Command Console", () => {
         const de = yield* Helpers.hydrateFromServer("/warehouse", { locale: "de" })
         expect(document.documentElement.lang).toBe("de")
         expect(de.container.textContent).toContain("Lager-Command-Konsole")
-        expect(Helpers.byTestId(de.container, "unblock-cart-309").textContent).toBe("Freigeben")
+        expect(Helpers.byTestId(de.container, "unblock-cart-309").textContent).toBe("Entsperren")
         expect(de.fallbacksSeen()).toEqual([])
         expect(yield* Helpers.portCounts).toEqual(TestRpc.noCalls)
       })

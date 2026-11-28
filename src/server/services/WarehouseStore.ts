@@ -3,12 +3,21 @@ import type * as I18n from "../../i18n/I18n.ts"
 import * as ApiError from "../../rpc/domain/ApiError.ts"
 import * as Warehouse from "../../warehouse/domain/Warehouse.ts"
 
-const DEFAULT_SEED_BLOCK_NOTE = "Caster inspection"
+type StoredNote = string | { readonly en: string; readonly de: string } | null
 
-const localizeCart = (cart: Warehouse.WarehouseCart, locale: I18n.AppLocale): Warehouse.WarehouseCart =>
-  locale === "de" && cart.id === "cart-309" && cart.blockNote === DEFAULT_SEED_BLOCK_NOTE
-    ? { ...cart, blockNote: "Rollenprüfung" }
-    : cart
+interface StoredWarehouseCart extends Omit<Warehouse.WarehouseCart, "blockNote"> {
+  readonly blockNote: StoredNote
+}
+
+const resolveNote = (note: StoredNote, locale: I18n.AppLocale): string | null => {
+  if (note === null || typeof note === "string") return note
+  return note[locale]
+}
+
+const toLocalizedCart = (cart: StoredWarehouseCart, locale: I18n.AppLocale): Warehouse.WarehouseCart => ({
+  ...cart,
+  blockNote: resolveNote(cart.blockNote, locale)
+})
 
 const unknownCartError = (cartId: string, locale: I18n.AppLocale): ApiError.ApiError =>
   new ApiError.ApiError({
@@ -16,11 +25,11 @@ const unknownCartError = (cartId: string, locale: I18n.AppLocale): ApiError.ApiE
   })
 
 interface WarehouseStoreState {
-  readonly carts: ReadonlyArray<Warehouse.WarehouseCart>
+  readonly carts: ReadonlyArray<StoredWarehouseCart>
   readonly nextBatchNumber: number
 }
 
-const seedCarts: ReadonlyArray<Warehouse.WarehouseCart> = [
+const seedCarts: ReadonlyArray<StoredWarehouseCart> = [
   {
     id: "cart-101",
     code: "CART-101",
@@ -66,7 +75,7 @@ const seedCarts: ReadonlyArray<Warehouse.WarehouseCart> = [
     valueCents: 0,
     warningCount: 0,
     blockReason: "maintenance",
-    blockNote: "Caster inspection",
+    blockNote: { en: "Caster inspection", de: "Rollenprüfung" },
     lastBatchId: null
   }
 ]
@@ -89,12 +98,12 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         nextBatchNumber: 1
       })
 
-      const findCart = (state: WarehouseStoreState, cartId: string): Warehouse.WarehouseCart | undefined =>
+      const findCart = (state: WarehouseStoreState, cartId: string): StoredWarehouseCart | undefined =>
         state.carts.find((cart) => cart.id === cartId)
 
       const listCarts = Effect.fn("WarehouseStore.listCarts")(function* (locale: I18n.AppLocale = "en") {
         const state = yield* Ref.get(stateRef)
-        return state.carts.map((cart) => localizeCart(cart, locale))
+        return state.carts.map((cart) => toLocalizedCart(cart, locale))
       })
 
       const unblockCart = Effect.fn("WarehouseStore.unblockCart")(function* (
@@ -221,7 +230,7 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
             station: cart.station ?? "Packstation"
           })
         }
-        const updated: Warehouse.WarehouseCart = {
+        const updated: StoredWarehouseCart = {
           ...cart,
           status: "Free",
           station: null,
@@ -234,7 +243,7 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
           carts: current.carts.map((entry) => (entry.id === params.cartId ? updated : entry))
         }))
         return {
-          cart: localizeCart(updated, locale),
+          cart: toLocalizedCart(updated, locale),
           clearedPicks: cart.pickCount
         } satisfies Warehouse.ReleaseCartResult
       })

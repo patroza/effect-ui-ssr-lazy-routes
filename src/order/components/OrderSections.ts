@@ -341,7 +341,7 @@ export const renderBillingSection = (
               state: derived.field("billing.cardholderName"),
               required: true,
               disabled: isSubmitting,
-              placeholder: "Ada Lovelace",
+              placeholder: t("order.placeholders.cardholderName"),
               testId: "billing-cardholder",
               errorTestId: "billing-cardholder-error",
               onUpdate: (value) => OrderFormPageMessage.UpdatedCardholderName({ value }),

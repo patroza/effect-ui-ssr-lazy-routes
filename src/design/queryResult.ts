@@ -2,7 +2,7 @@ import { type Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Html } from "@effect/ui/html"
 import { Button } from "@effect/ui-kit"
-import * as I18n from "../i18n/I18n.ts"
+import type * as I18n from "../i18n/I18n.ts"
 import * as ApiError from "../rpc/domain/ApiError.ts"
 import * as Design from "./classes.ts"
 
@@ -110,12 +110,12 @@ export interface ErrorPanelOptions<M> {
   readonly heading?: 1 | 2 | undefined
   readonly httpStatus?: "503" | undefined
   readonly testId?: string | undefined
-  readonly t?: I18n.TranslateFn | undefined
+  readonly t: I18n.TranslateFn
 }
 
 /** Dedicated error component rendered when a query fails with no prior data. */
 export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, options: ErrorPanelOptions<M>) => {
-  const t = options.t ?? I18n.translatorFor("en").t
+  const { t } = options
   const cause = failure.cause
   const heading =
     options.heading === 2
@@ -146,7 +146,7 @@ export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, opti
 export interface RefreshErrorBannerOptions<M> {
   readonly onRetry: M
   readonly testId?: string | undefined
-  readonly t?: I18n.TranslateFn | undefined
+  readonly t: I18n.TranslateFn
 }
 
 /** Inline warning shown above preserved SSR/cached data when a client refresh fails. */
@@ -157,7 +157,7 @@ export const refreshErrorBanner = <M>(
 ) => {
   const cause = ready.refreshFailure
   if (cause === undefined) return undefined
-  const t = options.t ?? I18n.translatorFor("en").t
+  const { t } = options
   const waiting = ready.waiting
   return h.div
     .key("refresh-error")
@@ -185,7 +185,7 @@ export interface RefreshButtonOptions<M> {
   readonly onRefresh: M
   readonly testId?: string | undefined
   readonly label?: string | undefined
-  readonly t?: I18n.TranslateFn | undefined
+  readonly t: I18n.TranslateFn
 }
 
 /** Consistent manual refresh button backed by `Query.invalidate`. */
@@ -194,7 +194,7 @@ export const refreshButton = <M>(
   state: { readonly waiting: boolean },
   options: RefreshButtonOptions<M>
 ) => {
-  const t = options.t ?? I18n.translatorFor("en").t
+  const { t } = options
   const waiting = state.waiting
   return Button(h, {
     props: { disabled: waiting },

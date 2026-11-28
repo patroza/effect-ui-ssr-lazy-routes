@@ -77,7 +77,7 @@ const AnalyticsPageNoDeps = Html.component({
   view: (h, model) => {
     const i18n = I18n.translatorFor(h.props.locale ?? "en")
     const { t } = i18n
-    const title = Analytics.metricTitle(model.metric, t)
+    const title = Analytics.metricTitle(model.metric, i18n)
     const renderSeriesPanel = () => {
       const series = QueryResult.read(h.queries.series)
       if (QueryResult.isInitial(series)) {
@@ -130,7 +130,7 @@ const AnalyticsPageNoDeps = Html.component({
                   tabs
                     .tab({ element: h.button.key(metric).class(tabClass), value: metric })
                     .attr("data-testid", `tab-${metric}`)
-                    .children(Analytics.metricTitle(metric, t))
+                    .children(Analytics.metricTitle(metric, i18n))
                 ),
                 tabs.indicator(h.span.class(indicatorClass))
               ),

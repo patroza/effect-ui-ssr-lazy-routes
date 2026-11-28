@@ -110,8 +110,8 @@ describe("i18n catalogs & template formatter", () => {
       failureSpan: null
     })
     expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("Session expired")
-    expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("blocking cart")
-    expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Sitzung abgelaufen")
+    expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("blocking the cart")
+    expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Sitzung während der Aktion")
     expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Wagen sperren")
 
     const transportFailure = new Warehouse.WarehouseCommandFailure({
@@ -127,18 +127,57 @@ describe("i18n catalogs & template formatter", () => {
   })
 })
 
+const extractDynamicEnglishLeaks = (): ReadonlyArray<string> => {
+  const ambiguous = new Set(["Normal", "SKU", "Ref", "EN", "DE", "Revision", "Form", "Status", "Order", "Batch"])
+  const leaks = new Set<string>()
+  for (const key of Messages.MESSAGE_KEYS) {
+    const enVal = EnCatalog.catalog[key]
+    const deVal = DeCatalog.catalog[key]
+    if (enVal === deVal) continue
+    // Strip plural blocks and simple `{param}` placeholders, splitting into literal segments.
+    const stripped = enVal
+      .replace(/\{[^}]*plural[^}]*one\s*\{[^}]*\}\s*other\s*\{[^}]*\}\s*\}/g, "\n")
+      .replace(/\{[^}]+\}/g, "\n")
+    for (const rawSegment of stripped.split("\n")) {
+      const segment = rawSegment.replace(/^[\s·—–:()\-„“"']+/, "").replace(/[\s·—–:()\-„“"'.,!?…]+$/, "")
+      if (segment.length < 5) continue
+      if (ambiguous.has(segment)) continue
+      if (deVal.toLowerCase().includes(segment.toLowerCase())) continue
+      leaks.add(segment)
+    }
+  }
+  return [...leaks]
+}
+
+const collectRenderedStrings = (doc: Document, container: Element): string => {
+  const parts: Array<string> = [doc.title, container.textContent ?? ""]
+  for (const el of container.querySelectorAll("[placeholder], [aria-label], [alt]")) {
+    for (const attr of ["placeholder", "aria-label", "alt"]) {
+      const value = el.getAttribute(attr)
+      if (value !== null && value !== "") parts.push(value)
+    }
+  }
+  return parts.join("\n")
+}
+
 describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
-  const forbiddenEnglish = [
-    "System Status",
-    "Healthy",
-    "Refresh failed",
-    "Retry refresh",
-    "Couldn't load",
-    "Page not found",
-    "Browse products",
-    "Ask a question",
-    "About this data",
-    "Caster inspection"
+  const dynamicCatalogEnglishLeaks = extractDynamicEnglishLeaks()
+  const serverSeedEnglishLeaks = [
+    "Ceramic pour-over",
+    "Walnut desk tray",
+    "Linen apron",
+    "Brass bookmark",
+    "Field notebook",
+    "Enamel camp mug",
+    "All services healthy",
+    "Status backend unavailable during SSR",
+    "Client refresh failed",
+    "Caster inspection",
+    "Catalog RPC",
+    "SSR Renderer",
+    "Query Cache",
+    "Ada Lovelace",
+    "Leave at loading dock B"
   ] as const
 
   const deSsrCases = [
@@ -160,7 +199,7 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
     {
       url: "/analytics",
       title: "Analysen · Effect UI Lazy-Routes",
-      expected: ["Umsatz (EUR)", "Bestellungen", "Gesamt Umsatz (EUR): 237.500", "Über diese Daten"]
+      expected: ["Umsatz (EUR)", "Bestellungen", "Umsatz (EUR) gesamt: 237.500", "Über diese Daten"]
     },
     {
       url: "/status",
@@ -190,12 +229,12 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
     {
       url: "/order",
       title: "Sonderbestellung · Effect UI Lazy-Routes",
-      expected: ["Individuelle Studiobestellung", "48,00", "An Laderampe B abstellen"]
+      expected: ["Individuelle Studiobestellung", "48,00", "Erika Mustermann", "An Laderampe B abstellen"]
     },
     {
       url: "/warehouse",
       title: "Lagerkonsole · Effect UI Lazy-Routes",
-      expected: ["Lager-Command-Konsole", "Rollenprüfung", "Freigeben", "Sperren…"]
+      expected: ["Lager-Command-Konsole", "Rollenprüfung", "Entsperren", "Freigeben…", "Sperren…"]
     },
     {
       url: "/nope",
@@ -218,8 +257,12 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
         for (const snippet of expected) {
           expect(result.html, `${url} missing "${snippet}"`).toContain(snippet)
         }
-        for (const leak of forbiddenEnglish) {
-          expect(result.html, `${url} leaked English "${leak}"`).not.toContain(leak)
+        const renderedSurface = collectRenderedStrings(result.document, result.container)
+        for (const leak of dynamicCatalogEnglishLeaks) {
+          expect(renderedSurface, `${url} leaked EN catalog copy "${leak}"`).not.toContain(leak)
+        }
+        for (const leak of serverSeedEnglishLeaks) {
+          expect(result.html, `${url} leaked EN server/seed copy "${leak}"`).not.toContain(leak)
         }
       }).pipe(Effect.provide(Helpers.appAt(url)))
   )
@@ -292,7 +335,7 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
         expect(browser.container.textContent).toContain("12,00")
 
         yield* Helpers.follow(browser, "/analytics")
-        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Gesamt Umsatz (EUR): 237.500")
+        expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Umsatz (EUR) gesamt: 237.500")
         expect(browser.container.textContent).toContain("Über diese Daten")
         const chartSrc = Helpers.byTestId(browser.container, "analytics-chart").getAttribute("src") ?? ""
         expect(decodeURIComponent(chartSrc)).toContain(">Mär</text>")
