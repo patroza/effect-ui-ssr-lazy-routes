@@ -18,7 +18,7 @@ This RFC evaluates how to bring the strongest ergonomics of `effect-app/packages
    - **Commands remain atomic per execution phase** (`Preflight` -> user dialog -> `Execute`). Side effects only run inside `Command.Service` bodies after `update` approves the transition.
    - **Scoped `Deferred` bridges** (`SubscriptionRef<Option<Deferred<Answer>>>` + `Effect.acquireUseRelease`, as in Tim Smart's `bunnings-lite` `StoreSearchPrompt`) are reserved strictly for singleton shell drawers outside an inert page, and the prompt Command returns the user's answer to `update` rather than chaining mutations behind the caller's back.
    - **`stream: true` Commands** are reserved strictly for genuine multi-phase backend/runtime progress after user confirmation (such as streaming job steps or `PendingJoin`), rendered via inline `@effect/ui-kit` `Progress` and `CommandResult` panels — with `ToastProvider` strictly opt-in from `update` via `$.send`.
-   - **OTel trace correlation across human pauses** uses `@effect/ui`'s native Schema-serializable `Command.SpanContext` (`{ traceId, spanId, sampled }`), captured from the 2nd argument of `Command.match` / `Command.map`, stored in `Model`, and passed to follow-up Commands via `Command.withParentSpan(span)`. Downstream execution spans, invalidated query refetches, and server RPC handlers (via W3C `traceparent`) all share one unified `traceId` with zero human think-time inflation.
+   - **OTel trace correlation across human pauses** uses `@effect/ui`'s native Schema-serializable `Command.SpanContext` (`{ traceId, spanId, sampled }`), captured from the 2nd argument of `Command.match` / `Command.map`, stored in `Model`, and passed to follow-up Commands via `Command.withParentSpan(span)`. Downstream execution spans, invalidated query refetches, and server RPC handlers (via Effect RPC span propagation) all share one unified `traceId` with zero human think-time inflation.
 
 ---
 
@@ -112,7 +112,7 @@ sequenceDiagram
 
 ### 3.1 Single-Command Work (Built into `@effect/ui`)
 
-Every `Command.Service` run (both single-shot `"Effect"` and `"Stream"`) opens one root span named after the Command key and provides it as `Tracer.ParentSpan`. All downstream RPC client spans (`RpcClient`), server handlers (via W3C `traceparent` HTTP propagation), and invalidated `Query.Service` refetches automatically appear as children of that Command span.
+Every `Command.Service` run (both single-shot `"Effect"` and `"Stream"`) opens one root span named after the Command key and provides it as `Tracer.ParentSpan`. All downstream RPC client spans (`RpcClient`), server handlers (via Effect RPC span propagation), and invalidated `Query.Service` refetches automatically appear as children of that Command span.
 
 ### 3.2 Multi-Step Workflows Across Human Think-Time (`Command.withParentSpan`)
 
@@ -122,7 +122,7 @@ When a workflow pauses for human input between two Commands (e.g., `PreflightRel
 2. **Continue the trace via `Command.withParentSpan(span)`:** Pipe any follow-up `"Effect"` or `"Stream"` Command through `Command.withParentSpan(parentSpan)` (works on either side of `Command.match` / `Command.map` and safely ignores `null`, `undefined`, or `noSpan`).
    - `@effect/ui` parents the follow-up Command's root span directly to `parentSpan` (same `traceId`, new `spanId`, `parent: parentSpan`), leaving the closed preflight span's duration untouched across arbitrarily long human think-time.
    - Any `Query.Service` refetches triggered by `invalidates` automatically inherit the follow-up Command span as their parent.
-   - Outgoing `RpcClient` HTTP requests propagate the same `traceId` via W3C `traceparent` headers into server `WarehouseStore` spans.
+   - Outgoing `RpcClient` requests propagate the same `traceId` and parent `spanId` via Effect RPC span propagation into server `WarehouseStore` spans.
 3. **When OTel `SpanLink`s still apply:** `Command.withParentSpan` models linear 1-to-1 or tree-shaped causal chains (`Preflight -> Execute`, `Failed -> RefreshSession -> Replay`). Reserve OTel `SpanLink`s for **many-to-one fan-in** scenarios where a single downstream job aggregates multiple independent upstream traces (for example, a batch settlement triggered by several unrelated operator actions).
 4. **Support Trace Reference on Inline Failures:** Store `failureSpan` / `originSpan` (`Command.SpanContext`) on the `Failed` state and show a muted `Ref <8-char-traceId>` badge in the inline error banner (`CommandTrace.shortTraceRef`) instead of dumping raw `Trace: ... / Span: ...` lines into toasts.
 
@@ -287,7 +287,7 @@ Key properties verified under `tsrs` (`strict` + `exactOptionalPropertyTypes`) a
 - **Bundle guardrail:** Neither existing pages (`Home`, `NotFound`, `Products`, `Analytics`, `Status`, `Order`) nor `Shell.ts` import `src/workflow/` or `src/design/commandResult.ts`, keeping entry/existing chunks untouched (`pnpm verify:bundles` stays green).
 - **Tests (`test/command-flow.test.ts`):**
   - Pure `CommandFlow` transition + `restore` + JSON codec round-trip tests and `CommandTrace` normalization tests (including all-zero `noSpan` rejection).
-  - OTel `Tracer.make` + `TestClock` integration tests proving native `Command.withParentSpan(span)` + 2nd-arg `Command.match` unifies preflight, execution (`Effect` and `Stream`), invalidated `GetWarehouseCarts` refetches, W3C `traceparent` server RPC spans, and `SessionExpiredError -> RefreshSession -> replay` chains under ONE `traceId` with zero duration inflation and zero `SpanLink`s.
+  - OTel `Tracer.make` + `TestClock` integration tests proving native `Command.withParentSpan(span)` + 2nd-arg `Command.match` unifies preflight, execution (`Effect` and `Stream`), invalidated `GetWarehouseCarts` refetches, Effect RPC server spans, and `SessionExpiredError -> RefreshSession -> replay` chains under ONE `traceId` with zero duration inflation and zero `SpanLink`s.
 
 ### Phase 2: Lazy Workflow Demo Route (`/releases` or `/workflows`)
 
@@ -295,7 +295,7 @@ Key properties verified under `tsrs` (`strict` + `exactOptionalPropertyTypes`) a
   - `src/release/domain/Release.ts` + `ReleaseRpcs.ts` (`preflightRelease`, `deployRelease` RPC stream or chunked steps, `getReleases` query) — strictly feature-scoped so Vite isolates them into the new route chunk.
   - `src/server/services/ReleaseStore.ts` (`Ref`-backed state) + `src/server/handlers/ReleaseHandlers.ts` mounted at `POST /rpc/release` in `src/server/rpc.ts`.
 - **Commands & UI:**
-  - `PreflightRelease` (`Command.Service` capturing `SpanPointer`), `DeployRelease` (`Command.Service` with `stream: true`, `mode: "switch"`, `group: ["releaseId"]`, `invalidates: () => [GetReleases]`, `withOriginSpanLinkStream`).
+  - `PreflightRelease` (`Command.Service` whose `Command.SpanContext` arrives as the 2nd argument to `Command.match`), `DeployRelease` (`Command.Service` with `stream: true`, `mode: "switch"`, `group: ["releaseId"]`, `invalidates: () => [GetReleases]`, piped through `Command.withParentSpan(span)`).
   - `src/pages/ReleasesPage.ts` demonstrating:
     - Simple yes/no `AlertDialog` confirmation path (0 warnings) vs `Dialog` text-input path (warnings require audit note).
     - Inline `commandProgressPanel` with working `Cancel` (`Command.interrupt`).

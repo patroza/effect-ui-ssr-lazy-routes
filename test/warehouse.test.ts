@@ -336,6 +336,37 @@ describe("/warehouse Scanner Command Console", () => {
         expect(dispatchBtn.getAttribute("aria-busy")).toBeNull()
       })
     )
+
+    it.effect("renders localized German trace panel with unified trace badge and zero English leaks", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse", { locale: "de" })
+
+        Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+        yield* roundTrip
+        const originEl = Helpers.byTestId(container, "trace-origin-span")
+        const originTraceId = originEl.getAttribute("data-trace-id")
+        const originSpanId = originEl.getAttribute("data-span-id")
+        expect(originEl.textContent).toContain("Origin-/Vorprüfungs-Span:")
+        expect(originTraceId).toBeTruthy()
+        expect(originSpanId).toBeTruthy()
+        expect(container.querySelector('[data-testid="trace-unified-badge"]')).toBeNull()
+
+        Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+        yield* settleMutation
+
+        const execEl = Helpers.byTestId(container, "trace-exec-span")
+        expect(execEl.textContent).toContain("Ausführungs-Span:")
+        expect(execEl.getAttribute("data-trace-id")).toBe(originTraceId)
+        expect(execEl.getAttribute("data-span-id")).toBeTruthy()
+        expect(execEl.getAttribute("data-span-id")).not.toBe(originSpanId)
+        expect(Helpers.byTestId(container, "trace-unified-badge").textContent).toBe("Einheitliche Trace-ID")
+
+        const panelText = Helpers.byTestId(container, "warehouse-trace-panel").textContent ?? ""
+        expect(panelText).not.toContain("Unified Trace ID")
+        expect(panelText).not.toContain("Preflight / Origin span")
+        expect(panelText).not.toContain("Execution span")
+      })
+    )
   })
 
   it.effect(
@@ -352,6 +383,20 @@ describe("/warehouse Scanner Command Console", () => {
         expect(banner.textContent).toContain("Warehouse RPC transport error: please check connectivity and retry.")
         expect(banner.textContent).not.toContain("10.0.42.9")
         expect(banner.textContent).not.toContain("ECONNREFUSED")
+
+        // Block dialog failure renders inline error banner with non-zero Ref trace badge while preserving dialog.
+        Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+        yield* Helpers.settleFrames
+        Helpers.click(Helpers.byTestId(container, "block-dialog-submit"))
+        yield* settleMutation
+
+        const dialogPopup = Helpers.byTestId(container, "block-dialog-popup")
+        expect(Helpers.byTestId(dialogPopup, "command-error-banner").textContent).toContain(
+          "Warehouse RPC transport error: please check connectivity and retry."
+        )
+        const dialogTraceRef = Helpers.byTestId(dialogPopup, "command-trace-ref").textContent ?? ""
+        expect(dialogTraceRef).toMatch(/^Ref [0-9a-f]{8}$/i)
+        expect(dialogTraceRef).not.toBe("Ref 00000000")
       }).pipe(
         Effect.provide(
           TestHost.layer().pipe(

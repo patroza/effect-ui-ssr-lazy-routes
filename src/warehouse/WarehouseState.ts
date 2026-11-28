@@ -72,7 +72,6 @@ const BlockDialogState = Schema.Struct({
   cartCode: Schema.String,
   form: BlockDraftSchema,
   submitting: Schema.Boolean,
-  originSpan: Schema.NullOr(Command.SpanContext),
   failure: Schema.NullOr(Warehouse.WarehouseDomainError),
   failureSpan: Schema.NullOr(Command.SpanContext)
 })
@@ -544,7 +543,6 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           cartCode,
           form: blockForm.init(Warehouse.defaultBlockCartFormValues),
           submitting: false,
-          originSpan: null,
           failure: null,
           failureSpan: null
         }
@@ -591,7 +589,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           reason: derived.decoded.value.reason,
           note: derived.decoded.value.note
         },
-        dialog.originSpan,
+        null,
         { blockFormSubmitted: submitted }
       )
     },
@@ -774,7 +772,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
             originSpan: pausedOrigin,
             refreshing: false
           },
-          lastOriginSpan: pausedOrigin
+          lastOriginSpan: $.model.lastOriginSpan ?? failureSpan,
+          lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
         })
         return intent._tag === "Dispatch" && $.model.toastsEnabled
           ? paused.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(intent.cartId) })
@@ -887,7 +886,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       return startPendingAction(prompt.pending, nextParent, {
         simulateExpired: false,
         clearSessionPrompt: true,
-        nextOriginSpan: prompt.originSpan ?? nextParent ?? $.model.lastOriginSpan
+        nextOriginSpan: $.model.lastOriginSpan ?? prompt.originSpan ?? nextParent
       })
     },
 
@@ -901,8 +900,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
               ? { _tag: "Unblock", cartId: "session", cartCode: "session" }
               : intentOfAction(prompt.pending),
           error,
+          originSpan: prompt?.originSpan ?? null,
           failureSpan
-        })
+        }),
+        lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
       })
     }
   })

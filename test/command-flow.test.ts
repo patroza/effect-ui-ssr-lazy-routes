@@ -52,6 +52,23 @@ const parentSpanIdOf = (span: Tracer.NativeSpan): string | undefined =>
     onSome: (parent) => parent.spanId
   })
 
+const hasAncestorSpan = (
+  spansById: ReadonlyMap<string, Tracer.NativeSpan>,
+  span: Tracer.NativeSpan,
+  ancestorSpanId: string
+): boolean => {
+  let current: Tracer.NativeSpan | undefined = span
+  const seen = new Set<string>()
+  while (current !== undefined && !seen.has(current.spanId)) {
+    seen.add(current.spanId)
+    const parentId = parentSpanIdOf(current)
+    if (parentId === undefined) return false
+    if (parentId === ancestorSpanId) return true
+    current = spansById.get(parentId)
+  }
+  return false
+}
+
 const inProcessWarehouseLayer = () =>
   TestHost.layer().pipe(
     Layer.provideMerge(
@@ -261,17 +278,21 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
           })
         ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
 
+        const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
+
+        // Select spans strictly by name and chronological occurrence order (never by the traceId/parentSpanId being asserted).
+        const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
+        const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
+        expect(querySpans).toHaveLength(3)
+        expect(serverListSpans).toHaveLength(3)
+
         // Verify Release workflow spans
         const preflightRelease = spans.find((s) => s.name === "warehouse/PreflightReleaseCart")
         const executeRelease = spans.find((s) => s.name === "warehouse/ReleaseCart")
         const serverPreflightRelease = spans.find((s) => s.name === "WarehouseStore.preflightReleaseCart")
         const serverExecuteRelease = spans.find((s) => s.name === "WarehouseStore.releaseCart")
-        const releaseRefetch = spans.find(
-          (s) => s.name === "warehouse/GetWarehouseCarts" && parentSpanIdOf(s) === executeRelease?.spanId
-        )
-        const serverReleaseRefetch = spans.find(
-          (s) => s.name === "WarehouseStore.listCarts" && s.traceId === executeRelease?.traceId
-        )
+        const releaseRefetch = querySpans[1]
+        const serverReleaseRefetch = serverListSpans[1]
 
         expect(preflightRelease?.status._tag).toBe("Ended")
         expect(executeRelease?.status._tag).toBe("Ended")
@@ -283,19 +304,25 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
         if (
           preflightRelease?.status._tag !== "Ended" ||
           executeRelease?.status._tag !== "Ended" ||
-          releaseRefetch?.status._tag !== "Ended"
+          releaseRefetch?.status._tag !== "Ended" ||
+          serverPreflightRelease === undefined ||
+          serverExecuteRelease === undefined ||
+          serverReleaseRefetch === undefined
         ) {
           return
         }
 
-        // Single unified traceId across preflight, execute, invalidated query refetch, and RPC server handlers.
+        // Single unified traceId across preflight, execute, invalidated query refetch, and Effect RPC server spans.
         expect(executeRelease.traceId).toBe(preflightRelease.traceId)
         expect(parentSpanIdOf(executeRelease)).toBe(preflightRelease.spanId)
         expect(releaseRefetch.traceId).toBe(preflightRelease.traceId)
         expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
-        expect(serverPreflightRelease?.traceId).toBe(preflightRelease.traceId)
-        expect(serverExecuteRelease?.traceId).toBe(preflightRelease.traceId)
-        expect(serverReleaseRefetch?.traceId).toBe(preflightRelease.traceId)
+        expect(serverPreflightRelease.traceId).toBe(preflightRelease.traceId)
+        expect(hasAncestorSpan(spansById, serverPreflightRelease, preflightRelease.spanId)).toBe(true)
+        expect(serverExecuteRelease.traceId).toBe(preflightRelease.traceId)
+        expect(hasAncestorSpan(spansById, serverExecuteRelease, executeRelease.spanId)).toBe(true)
+        expect(serverReleaseRefetch.traceId).toBe(preflightRelease.traceId)
+        expect(hasAncestorSpan(spansById, serverReleaseRefetch, releaseRefetch.spanId)).toBe(true)
 
         // Zero SpanLinks — native parenting replaces custom SpanLink wrappers.
         expect(preflightRelease.links).toEqual([])
@@ -313,26 +340,40 @@ describe("Native Command.withParentSpan unified workflow tracing", () => {
         // Verify Dispatch stream workflow spans
         const preflightDispatch = spans.find((s) => s.name === "warehouse/PreflightDispatchCart")
         const executeDispatch = spans.find((s) => s.name === "warehouse/DispatchCartBatch")
+        const serverPreflightDispatch = spans.find((s) => s.name === "WarehouseStore.preflightDispatchCart")
         const serverDispatchSteps = spans.filter((s) => s.name === "WarehouseStore.dispatchCartStep")
-        const dispatchRefetch = spans.find(
-          (s) => s.name === "warehouse/GetWarehouseCarts" && parentSpanIdOf(s) === executeDispatch?.spanId
-        )
+        const dispatchRefetch = querySpans[2]
+        const serverDispatchRefetch = serverListSpans[2]
 
         expect(preflightDispatch?.status._tag).toBe("Ended")
         expect(executeDispatch?.status._tag).toBe("Ended")
+        expect(serverPreflightDispatch?.status._tag).toBe("Ended")
         expect(dispatchRefetch?.status._tag).toBe("Ended")
+        expect(serverDispatchRefetch?.status._tag).toBe("Ended")
         expect(serverDispatchSteps).toHaveLength(4)
 
-        if (preflightDispatch?.status._tag !== "Ended" || executeDispatch?.status._tag !== "Ended") {
+        if (
+          preflightDispatch?.status._tag !== "Ended" ||
+          executeDispatch?.status._tag !== "Ended" ||
+          serverPreflightDispatch === undefined ||
+          dispatchRefetch === undefined ||
+          serverDispatchRefetch === undefined
+        ) {
           return
         }
 
         expect(executeDispatch.traceId).toBe(preflightDispatch.traceId)
         expect(parentSpanIdOf(executeDispatch)).toBe(preflightDispatch.spanId)
-        expect(dispatchRefetch?.traceId).toBe(preflightDispatch.traceId)
+        expect(dispatchRefetch.traceId).toBe(preflightDispatch.traceId)
+        expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
+        expect(serverPreflightDispatch.traceId).toBe(preflightDispatch.traceId)
+        expect(hasAncestorSpan(spansById, serverPreflightDispatch, preflightDispatch.spanId)).toBe(true)
+        expect(serverDispatchRefetch.traceId).toBe(preflightDispatch.traceId)
+        expect(hasAncestorSpan(spansById, serverDispatchRefetch, dispatchRefetch.spanId)).toBe(true)
         expect(executeDispatch.links).toEqual([])
         for (const stepSpan of serverDispatchSteps) {
           expect(stepSpan.traceId).toBe(preflightDispatch.traceId)
+          expect(hasAncestorSpan(spansById, stepSpan, executeDispatch.spanId)).toBe(true)
         }
         const dispatchThinkGap = executeDispatch.status.startTime - preflightDispatch.status.endTime
         expect(dispatchThinkGap >= 30_000_000_000n).toBe(true)
