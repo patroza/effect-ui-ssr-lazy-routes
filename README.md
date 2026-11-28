@@ -19,9 +19,9 @@ A small, strict-TypeScript reference for **[`@effect/ui`](https://github.com/Eff
 
 |                                    |                                                                                                                                        |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `@effect/ui`                       | `https://pkg.pr.new/Effect-TS/ui/@effect/ui@f4cddd0`                                                                                   |
-| `@effect/ui-kit`                   | `https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@f4cddd0` (same commit)                                                                 |
-| `@effect/ui-devtools`              | `https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@f4cddd0` (dev-only)                                                               |
+| `@effect/ui`                       | `https://pkg.pr.new/Effect-TS/ui/@effect/ui@dec1ca9`                                                                                   |
+| `@effect/ui-kit`                   | `https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@dec1ca9` (same commit)                                                                 |
+| `@effect/ui-devtools`              | `https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@dec1ca9` (dev-only)                                                               |
 | `effect` / `@effect/platform-node` | `4.1.7`                                                                                                                                |
 | Tailwind CSS / `@tailwindcss/vite` | `4.3.5`                                                                                                                                |
 | Vite+ (`vite-plus`)                | `1.8.0` (Vite `8.3.8`, Vitest `5.1.2`; `pnpm-workspace.yaml` overrides pin Oxlint `1.95.0`, Oxfmt `0.80.0`, `tsrs` `7.1.0-beta.tsrs5`) |
