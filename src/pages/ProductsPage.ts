@@ -1,8 +1,9 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Input, Toggle } from "@effect/ui-kit"
+import { Toggle } from "@effect/ui-kit"
 import { Effect, Schema } from "effect"
 import type { AsyncResult } from "effect/reactivity"
+import { Input } from "#ui/input"
 import * as Design from "../design/classes.ts"
 import * as QueryResult from "../design/queryResult.ts"
 import * as I18n from "../i18n/I18n.ts"
@@ -42,7 +43,7 @@ const renderProductResults = (
     .class(Design.ui.stack)
     .attr("aria-busy", String(waiting))
     .children(
-      h.ul.class("flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800").children(
+      h.ul.class("flex flex-col divide-y divide-border").children(
         products.map((product) =>
           h.li
             .key(product.id)
@@ -59,7 +60,9 @@ const renderProductResults = (
                 props: { pressed: compared.includes(product.id) },
                 onToggle: () => ProductsPageMessage.ToggledCompare({ id: product.id })
               })
-                .class(Design.ui.button)
+                .class(
+                  `${Design.ui.button} data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary/85`
+                )
                 .children(t("products.compare"))
             )
         )
@@ -152,14 +155,12 @@ const ProductsPageNoDeps = Html.component({
         Input(h, {
           props: { value: q ?? "" },
           onUpdate: ({ value }) => ProductsPageMessage.UpdatedQuery({ text: value })
-        })
-          .class(Design.ui.input)
-          .attrs({
-            type: "search",
-            placeholder: t("products.searchPlaceholder"),
-            "aria-label": t("products.searchAria"),
-            "data-testid": "products-search"
-          }),
+        }).attrs({
+          type: "search",
+          placeholder: t("products.searchPlaceholder"),
+          "aria-label": t("products.searchAria"),
+          "data-testid": "products-search"
+        }),
         h.p
           .class(Design.ui.muted)
           .attr("data-testid", "products-compared")

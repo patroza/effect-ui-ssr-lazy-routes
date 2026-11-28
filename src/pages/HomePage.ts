@@ -1,7 +1,7 @@
 import { Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Button } from "@effect/ui-kit"
 import { Schema } from "effect"
+import { Button } from "#ui/button"
 import * as Design from "../design/classes.ts"
 import * as I18n from "../i18n/I18n.ts"
 import * as Routes from "../routes.ts"
@@ -50,8 +50,7 @@ export const HomePage = Html.component({
             .children(t("home.linkOrder"))
         ),
         h.div.children(
-          Button(h, { onPress: HomePageMessage.ClickedCounter() })
-            .class(Design.ui.button)
+          Button(h, { variant: "outline", onPress: HomePageMessage.ClickedCounter() })
             .attr("data-testid", "home-counter")
             .children(t("home.counterButton", { count: model.clicks }))
         )

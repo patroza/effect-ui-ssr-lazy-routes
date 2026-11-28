@@ -49,7 +49,7 @@ const renderStatusContent = (
         })
       ),
       h.ul
-        .class("flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800")
+        .class("flex flex-col divide-y divide-border")
         .attrs({ "data-testid": "status-services" })
         .children(
           status.data.services.map((service) =>
@@ -112,7 +112,7 @@ const StatusPageNoDeps = Html.component({
           label: t("status.scenarioFailRefresh")
         }
       ]
-    const scenarioLinkClass = `${Design.ui.link} px-2 py-0.5 text-sm data-[active]:bg-neutral-900 data-[active]:text-white data-[active]:no-underline dark:data-[active]:bg-neutral-100 dark:data-[active]:text-neutral-900`
+    const scenarioLinkClass = `${Design.ui.link} px-2 py-0.5 text-sm data-[active]:bg-primary data-[active]:text-primary-foreground data-[active]:no-underline`
     const modeLinks = NavigationLinks(h, {
       view: (nav) =>
         nav
