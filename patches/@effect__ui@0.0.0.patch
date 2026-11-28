@@ -1,0 +1,909 @@
+diff --git a/dist/Command.d.ts b/dist/Command.d.ts
+index cb6f95204b58e1a87597f641c0daf676c5b7123b..4c52b91a5edd33e8870f2cb7b113678030fa33d4 100644
+--- a/dist/Command.d.ts
++++ b/dist/Command.d.ts
+@@ -339,6 +339,41 @@ export declare const SpanContext: Schema.Struct<{
+  * @since 0.1.0
+  */
+ export type SpanContext = typeof SpanContext.Type;
++/**
++ * Primitive attributes attached to an OTel `SpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLinkAttributes = Readonly<Record<string, string | number | boolean>>;
++/**
++ * An explicit OTel `SpanLink` attached to an issued Command via `Command.withSpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface SpanLink {
++    readonly span: SpanContext;
++    readonly attributes?: SpanLinkAttributes | undefined;
++}
++/**
++ * A declarative trace reference resolved by the Command runtime from the
++ * issuing instance's recorded command or last-failure spans.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface TraceSourceRef {
++    readonly source: "command" | "lastFailure";
++    readonly name?: string | undefined;
++    readonly groupKey?: string | undefined;
++    readonly mode: "link" | "parent";
++    readonly consume: boolean;
++    readonly attributes?: SpanLinkAttributes | undefined;
++}
+ /**
+  * The data every issued Command carries, matched or not.
+  *
+@@ -359,6 +394,16 @@ export interface Data extends Declared {
+      * the run starts its own trace.
+      */
+     readonly parentSpan: SpanContext | undefined;
++    /**
++     * Explicit OTel `SpanLink`s attached via `Command.withSpanLink`, or `undefined`.
++     */
++    readonly spanLinks: ReadonlyArray<SpanLink> | undefined;
++    /**
++     * Declarative runtime trace references attached via `Command.linkFrom`,
++     * `Command.continueFrom`, `Command.linkFromLastFailure`, or
++     * `Command.continueFromLastFailure`, or `undefined`.
++     */
++    readonly traceRefs: ReadonlyArray<TraceSourceRef> | undefined;
+ }
+ /**
+  * The shared fields of an issued Command.
+@@ -1716,6 +1761,98 @@ export declare const withParentSpan: {
+      */
+     <C extends Awaitable>(self: C, span: SpanContext | null | undefined): C;
+ };
++/**
++ * Attaches an explicit OTel `SpanLink` to a Command run without changing its
++ * parent trace. Passing `null`, `undefined`, or the all-zero `noSpan` is a no-op.
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const withSpanLink: {
++    (span: SpanContext | null | undefined, attributes?: SpanLinkAttributes): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable>(self: C, span: SpanContext | null | undefined, attributes?: SpanLinkAttributes): C;
++};
++/**
++ * Links a Command's root span via OTel `SpanLink` to the most recent successful
++ * run of `definition` (optionally scoped by its `group` fields) on the same
++ * component instance. Consumes the stored span by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const linkFrom: {
++    <Args, G extends string>(definition: Definition<Args, any, boolean, any, G>, options?: ([G] extends [never] ? {} : {
++        readonly group?: Pick<Args, G & keyof Args> | undefined;
++    }) & {
++        readonly attributes?: SpanLinkAttributes | undefined;
++        readonly consume?: boolean | undefined;
++    }): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable, Args, G extends string>(self: C, definition: Definition<Args, any, boolean, any, G>, options?: ([G] extends [never] ? {} : {
++        readonly group?: Pick<Args, G & keyof Args> | undefined;
++    }) & {
++        readonly attributes?: SpanLinkAttributes | undefined;
++        readonly consume?: boolean | undefined;
++    }): C;
++};
++/**
++ * Continues a trace (parent-child) from the most recent successful run of
++ * `definition` (optionally scoped by its `group` fields) on the same component
++ * instance. Consumes the stored span by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const continueFrom: {
++    <Args, G extends string>(definition: Definition<Args, any, boolean, any, G>, options?: ([G] extends [never] ? {} : {
++        readonly group?: Pick<Args, G & keyof Args> | undefined;
++    }) & {
++        readonly consume?: boolean | undefined;
++    }): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable, Args, G extends string>(self: C, definition: Definition<Args, any, boolean, any, G>, options?: ([G] extends [never] ? {} : {
++        readonly group?: Pick<Args, G & keyof Args> | undefined;
++    }) & {
++        readonly consume?: boolean | undefined;
++    }): C;
++};
++/**
++ * Links a Command's root span via OTel `SpanLink` to the most recent typed
++ * failure span on the same component instance. Consumes the stored failure span
++ * by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const linkFromLastFailure: {
++    (options?: {
++        readonly attributes?: SpanLinkAttributes | undefined;
++        readonly consume?: boolean | undefined;
++    }): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable>(self: C, options?: {
++        readonly attributes?: SpanLinkAttributes | undefined;
++        readonly consume?: boolean | undefined;
++    }): C;
++};
++/**
++ * Continues a trace (parent-child) from the most recent typed failure span on
++ * the same component instance. Consumes the stored failure span by default
++ * (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const continueFromLastFailure: {
++    (options?: {
++        readonly consume?: boolean | undefined;
++    }): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable>(self: C, options?: {
++        readonly consume?: boolean | undefined;
++    }): C;
++};
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/dist/Command.js b/dist/Command.js
+index c3bf283dcc0f0e5c158991c1be5983654d344b7b..e84f9a2723003327eb15cb91b3e0a00df6baabb3 100644
+--- a/dist/Command.js
++++ b/dist/Command.js
+@@ -183,6 +183,8 @@ const define = (name, options, unmatched, issue) => {
+         "~group": source,
+         argsSchema,
+         parentSpan: undefined,
++        spanLinks: undefined,
++        traceRefs: undefined,
+         afterRefetch: undefined,
+         resolve: identity,
+         reject: undefined,
+@@ -697,6 +699,59 @@ export const withParentSpan = /*#__PURE__*/dual(2, (self, span) => {
+     parentSpan: spanContextOf(span)
+   }, UnmatchedTypeId in self);
+ });
++const appendTraceRef = (self, ref) => makeIssued({
++  ...self,
++  traceRefs: self.traceRefs === undefined ? [ref] : [...self.traceRefs, ref]
++}, UnmatchedTypeId in self);
++export const withSpanLink = /*#__PURE__*/dual(args => isCommand(args[0]), (self, span, attributes) => {
++  if (span == null || span.traceId === noSpan.traceId || span.spanId === noSpan.spanId) return self;
++  const link = {
++    span: spanContextOf(span),
++    attributes
++  };
++  return makeIssued({
++    ...self,
++    spanLinks: self.spanLinks === undefined ? [link] : [...self.spanLinks, link]
++  }, UnmatchedTypeId in self);
++});
++export const linkFrom = /*#__PURE__*/dual(args => isCommand(args[0]), (self, definition, options) => {
++  const source = options?.group === undefined ? undefined : definition["~group"](options.group);
++  return appendTraceRef(self, {
++    source: "command",
++    name: nameOf(definition),
++    groupKey: source?.key,
++    mode: "link",
++    consume: options?.consume ?? true,
++    attributes: options?.attributes
++  });
++});
++export const continueFrom = /*#__PURE__*/dual(args => isCommand(args[0]), (self, definition, options) => {
++  const source = options?.group === undefined ? undefined : definition["~group"](options.group);
++  return appendTraceRef(self, {
++    source: "command",
++    name: nameOf(definition),
++    groupKey: source?.key,
++    mode: "parent",
++    consume: options?.consume ?? true,
++    attributes: undefined
++  });
++});
++export const linkFromLastFailure = /*#__PURE__*/dual(args => isCommand(args[0]), (self, options) => appendTraceRef(self, {
++  source: "lastFailure",
++  name: undefined,
++  groupKey: undefined,
++  mode: "link",
++  consume: options?.consume ?? true,
++  attributes: options?.attributes
++}));
++export const continueFromLastFailure = /*#__PURE__*/dual(args => isCommand(args[0]), (self, options) => appendTraceRef(self, {
++  source: "lastFailure",
++  name: undefined,
++  groupKey: undefined,
++  mode: "parent",
++  consume: options?.consume ?? true,
++  attributes: undefined
++}));
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/dist/MessageLog.d.ts b/dist/MessageLog.d.ts
+index 38340659060ed218159e9187bff38ab0475faceb..830707c037836732925ca421c17989a894e9581a 100644
+--- a/dist/MessageLog.d.ts
++++ b/dist/MessageLog.d.ts
+@@ -584,14 +584,21 @@ export interface MountEnded extends InstanceBase {
+  * @category models
+  * @since 0.1.0
+  */
++export interface SpanLink {
++    readonly traceId: string;
++    readonly spanId: string;
++    readonly attributes?: Readonly<Record<string, string | number | boolean>>;
++}
+ export interface CommandStarted extends InstanceBase {
+     readonly _tag: "CommandStarted";
+     readonly name: string;
+     readonly issued: Issued;
+     readonly spanId: string;
+     readonly traceId: string;
+-    /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan`. */
++    /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan` or `Command.continueFrom`. */
+     readonly parentSpanId?: string;
++    /** Span links attached to this run via `Command.withSpanLink`, `Command.linkFrom`, or `Command.linkFromLastFailure`. */
++    readonly links?: ReadonlyArray<SpanLink>;
+ }
+ /**
+  * A Command run ended with a result.
+@@ -1271,6 +1278,11 @@ export declare const Wire: Schema.Union<readonly [Schema.TaggedStruct<"Hello", {
+     readonly spanId: Schema.String;
+     readonly traceId: Schema.String;
+     readonly parentSpanId: Schema.optionalKey<Schema.String>;
++    readonly links: Schema.optionalKey<Schema.$Array<Schema.Struct<{
++        readonly traceId: Schema.String;
++        readonly spanId: Schema.String;
++        readonly attributes: Schema.optionalKey<Schema.$Record<Schema.String, Schema.Union<readonly [Schema.String, Schema.Number, Schema.Boolean]>>>;
++    }>>>;
+ }>, Schema.TaggedStruct<"CommandAwaiting", {
+     readonly seq: Schema.Number;
+     readonly at: Schema.Number;
+diff --git a/dist/MessageLog.js b/dist/MessageLog.js
+index ba5cfb12778641997b5248aa3eb6a6bf3d5f47b0..c02059fe8fb632d923eee28bdc1330ec8f9184ef 100644
+--- a/dist/MessageLog.js
++++ b/dist/MessageLog.js
+@@ -341,7 +341,12 @@ export const Wire = /*#__PURE__*/Schema.Union([/*#__PURE__*/Schema.TaggedStruct(
+   issued: IssuedWire,
+   spanId: Schema.String,
+   traceId: Schema.String,
+-  parentSpanId: /*#__PURE__*/Schema.optionalKey(Schema.String)
++  parentSpanId: /*#__PURE__*/Schema.optionalKey(Schema.String),
++  links: /*#__PURE__*/Schema.optionalKey(/*#__PURE__*/Schema.Array(/*#__PURE__*/Schema.Struct({
++    traceId: Schema.String,
++    spanId: Schema.String,
++    attributes: /*#__PURE__*/Schema.optionalKey(/*#__PURE__*/Schema.Record(Schema.String, /*#__PURE__*/Schema.Union([Schema.String, Schema.Number, Schema.Boolean])))
++  })))
+ }), /*#__PURE__*/Schema.TaggedStruct("CommandAwaiting", {
+   ...InstanceWire,
+   name: Schema.String,
+@@ -640,6 +645,9 @@ export const makeEncoder = options => {
+             traceId: entry.traceId,
+             ...(entry.parentSpanId === undefined ? undefined : {
+               parentSpanId: entry.parentSpanId
++            }),
++            ...(entry.links === undefined ? undefined : {
++              links: entry.links
+             })
+           };
+         case "CommandAwaiting":
+diff --git a/dist/internal/commandRun.js b/dist/internal/commandRun.js
+index b0620932f91ad89df3ffa3f38a4ea0f8a688f2ca..edec20a755ecad0200aa6eacdce8c566eb0d0dde 100644
+--- a/dist/internal/commandRun.js
++++ b/dist/internal/commandRun.js
+@@ -17,10 +17,13 @@ import * as queryCore from "./queryCore.js";
+ import { refsOf } from "./refs.js";
+ import * as schedule from "./schedule.js";
+ import { isNavigation, isOnCommit, Refs } from "./services.js";
++const traceSlotKey = (name, groupKey) => groupKey === undefined ? name : `${name}\0${groupKey}`;
+ class Runs {
+   inst;
+   cleanupFailed;
+   list = [];
++  lastSpans = new Map();
++  lastFailureSpan = undefined;
+   left;
+   constructor(inst, cleanupFailed) {
+     this.inst = inst;
+@@ -29,6 +32,8 @@ class Runs {
+     (inst.swaps ??= []).push(waits => this.swap(waits));
+   }
+   close() {
++    this.lastSpans.clear();
++    this.lastFailureSpan = undefined;
+     const inst = this.inst;
+     queryCore.loaded?.run.closing(inst);
+     this.left = follow(inst.tree);
+@@ -161,12 +166,48 @@ class Runs {
+       mode: command.mode,
+       message: run.message
+     };
+-    const parentSpan = command.parentSpan;
++    let parentSpan = command.parentSpan;
++    const resolvedLinks = [];
++    if (command.spanLinks !== undefined) {
++      for (const link of command.spanLinks) {
++        resolvedLinks.push({
++          span: Tracer.externalSpan(link.span),
++          attributes: link.attributes ?? {}
++        });
++      }
++    }
++    if (command.traceRefs !== undefined) {
++      for (const ref of command.traceRefs) {
++        let stored;
++        if (ref.source === "lastFailure") {
++          stored = this.lastFailureSpan;
++          if (ref.consume) this.lastFailureSpan = undefined;
++        } else if (ref.name !== undefined) {
++          const key = traceSlotKey(ref.name, ref.groupKey);
++          stored = this.lastSpans.get(key);
++          if (ref.consume) {
++            this.lastSpans.delete(key);
++            if (ref.groupKey !== undefined && this.lastSpans.get(ref.name) === stored) {
++              this.lastSpans.delete(ref.name);
++            }
++          }
++        }
++        if (stored !== undefined) {
++          if (ref.mode === "parent") parentSpan ??= stored;else resolvedLinks.push({
++            span: Tracer.externalSpan(stored),
++            attributes: ref.attributes ?? {}
++          });
++        }
++      }
++    }
+     const program = Effect.useSpan(command.name,
+     // Without a parent the run starts its own trace: the runtime's span is the mount's, stale for a click.
+     {
+       attributes,
+       parent: parentSpan && Tracer.externalSpan(parentSpan),
++      ...(resolvedLinks.length > 0 ? {
++        links: resolvedLinks
++      } : undefined),
+       root: true
+     }, span => {
+       if (run.done || inst.closed) return Effect.interrupt;
+@@ -182,6 +223,15 @@ class Runs {
+           traceId: span.traceId,
+           ...(Option.isSome(span.parent) ? {
+             parentSpanId: span.parent.value.spanId
++          } : undefined),
++          ...(resolvedLinks.length > 0 ? {
++            links: resolvedLinks.map(link => ({
++              traceId: link.span.traceId,
++              spanId: link.span.spanId,
++              ...(Object.keys(link.attributes).length > 0 ? {
++                attributes: link.attributes
++              } : undefined)
++            }))
+           } : undefined)
+         }));
+       }
+@@ -286,6 +336,16 @@ class Runs {
+       Kernel.fail(inst, "command", exit.cause, undefined, undefined, command.name, run.issued);
+       return;
+     }
++    if (run.span !== undefined) {
++      if (Exit.isSuccess(exit)) {
++        this.lastSpans.set(traceSlotKey(command.name, command.groupKey), run.span);
++        if (command.groupKey !== undefined) {
++          this.lastSpans.set(command.name, run.span);
++        }
++      } else if (Exit.isFailure(exit)) {
++        this.lastFailureSpan = run.span;
++      }
++    }
+     if (Exit.isSuccess(exit) && command._tag === "Stream") {
+       this.remove(run);
+       ended(inst, run);
+diff --git a/src/Command.ts b/src/Command.ts
+index c93fe73c19b6c59c0dbb181cc5cc031d01027e9b..391d149842db8d901554f6fb0daae530bac4c1ad 100644
+--- a/src/Command.ts
++++ b/src/Command.ts
+@@ -381,6 +381,44 @@ export const SpanContext = /*#__PURE__*/ Schema.Struct({
+  */
+ export type SpanContext = typeof SpanContext.Type
+ 
++/**
++ * Primitive attributes attached to an OTel `SpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLinkAttributes = Readonly<Record<string, string | number | boolean>>
++
++/**
++ * An explicit OTel `SpanLink` attached to an issued Command via `Command.withSpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface SpanLink {
++  readonly span: SpanContext
++  readonly attributes?: SpanLinkAttributes | undefined
++}
++
++/**
++ * A declarative trace reference resolved by the Command runtime from the
++ * issuing instance's recorded command or last-failure spans.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface TraceSourceRef {
++  readonly source: "command" | "lastFailure"
++  readonly name?: string | undefined
++  readonly groupKey?: string | undefined
++  readonly mode: "link" | "parent"
++  readonly consume: boolean
++  readonly attributes?: SpanLinkAttributes | undefined
++}
++
+ /**
+  * The data every issued Command carries, matched or not.
+  *
+@@ -401,6 +439,16 @@ export interface Data extends Declared {
+    * the run starts its own trace.
+    */
+   readonly parentSpan: SpanContext | undefined
++  /**
++   * Explicit OTel `SpanLink`s attached via `Command.withSpanLink`, or `undefined`.
++   */
++  readonly spanLinks: ReadonlyArray<SpanLink> | undefined
++  /**
++   * Declarative runtime trace references attached via `Command.linkFrom`,
++   * `Command.continueFrom`, `Command.linkFromLastFailure`, or
++   * `Command.continueFromLastFailure`, or `undefined`.
++   */
++  readonly traceRefs: ReadonlyArray<TraceSourceRef> | undefined
+   /**
+    * The args Schema, for the log.
+    *
+@@ -1123,6 +1171,8 @@ const define = (
+         "~group": source,
+         argsSchema,
+         parentSpan: undefined,
++        spanLinks: undefined,
++        traceRefs: undefined,
+         afterRefetch: undefined,
+         resolve: identity,
+         reject: undefined,
+@@ -2409,6 +2459,233 @@ export const withParentSpan: {
+   }
+ )
+ 
++const appendTraceRef = (self: Awaitable, ref: TraceSourceRef): any =>
++  makeIssued(
++    {
++      ...(self as unknown as Fields),
++      traceRefs: self.traceRefs === undefined ? [ref] : [...self.traceRefs, ref]
++    },
++    UnmatchedTypeId in self
++  )
++
++/**
++ * Attaches an explicit OTel `SpanLink` to a Command run without changing its
++ * parent trace. Passing `null`, `undefined`, or the all-zero `noSpan` is a no-op.
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const withSpanLink: {
++  (
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable>(
++    self: C,
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): any => {
++    if (
++      span == null || span.traceId === noSpan.traceId ||
++      span.spanId === noSpan.spanId
++    ) return self
++    const link: SpanLink = { span: spanContextOf(span), attributes }
++    return makeIssued(
++      {
++        ...(self as unknown as Fields),
++        spanLinks: self.spanLinks === undefined ? [link] : [...self.spanLinks, link]
++      },
++      UnmatchedTypeId in self
++    )
++  }
++)
++
++/**
++ * Links a Command's root span via OTel `SpanLink` to the most recent successful
++ * run of `definition` (optionally scoped by its `group` fields) on the same
++ * component instance. Consumes the stored span by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const linkFrom: {
++  <Args, G extends string>(
++    definition: Definition<Args, any, boolean, any, G>,
++    options?: ([G] extends [never] ? {} : { readonly group?: Pick<Args, G & keyof Args> | undefined }) & {
++      readonly attributes?: SpanLinkAttributes | undefined
++      readonly consume?: boolean | undefined
++    }
++  ): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable, Args, G extends string>(
++    self: C,
++    definition: Definition<Args, any, boolean, any, G>,
++    options?: ([G] extends [never] ? {} : { readonly group?: Pick<Args, G & keyof Args> | undefined }) & {
++      readonly attributes?: SpanLinkAttributes | undefined
++      readonly consume?: boolean | undefined
++    }
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    definition: Definition<any, any, boolean, any, any>,
++    options?: {
++      readonly group?: unknown
++      readonly attributes?: SpanLinkAttributes | undefined
++      readonly consume?: boolean | undefined
++    }
++  ): any => {
++    const source = options?.group === undefined
++      ? undefined
++      : (definition as unknown as { readonly "~group": (args: unknown) => GroupSource | undefined })["~group"](
++        options.group
++      )
++    return appendTraceRef(self, {
++      source: "command",
++      name: nameOf(definition),
++      groupKey: source?.key,
++      mode: "link",
++      consume: options?.consume ?? true,
++      attributes: options?.attributes
++    })
++  }
++)
++
++/**
++ * Continues a trace (parent-child) from the most recent successful run of
++ * `definition` (optionally scoped by its `group` fields) on the same component
++ * instance. Consumes the stored span by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const continueFrom: {
++  <Args, G extends string>(
++    definition: Definition<Args, any, boolean, any, G>,
++    options?: ([G] extends [never] ? {} : { readonly group?: Pick<Args, G & keyof Args> | undefined }) & {
++      readonly consume?: boolean | undefined
++    }
++  ): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable, Args, G extends string>(
++    self: C,
++    definition: Definition<Args, any, boolean, any, G>,
++    options?: ([G] extends [never] ? {} : { readonly group?: Pick<Args, G & keyof Args> | undefined }) & {
++      readonly consume?: boolean | undefined
++    }
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    definition: Definition<any, any, boolean, any, any>,
++    options?: {
++      readonly group?: unknown
++      readonly consume?: boolean | undefined
++    }
++  ): any => {
++    const source = options?.group === undefined
++      ? undefined
++      : (definition as unknown as { readonly "~group": (args: unknown) => GroupSource | undefined })["~group"](
++        options.group
++      )
++    return appendTraceRef(self, {
++      source: "command",
++      name: nameOf(definition),
++      groupKey: source?.key,
++      mode: "parent",
++      consume: options?.consume ?? true,
++      attributes: undefined
++    })
++  }
++)
++
++/**
++ * Links a Command's root span via OTel `SpanLink` to the most recent typed
++ * failure span on the same component instance. Consumes the stored failure span
++ * by default (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const linkFromLastFailure: {
++  (options?: {
++    readonly attributes?: SpanLinkAttributes | undefined
++    readonly consume?: boolean | undefined
++  }): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable>(
++    self: C,
++    options?: {
++      readonly attributes?: SpanLinkAttributes | undefined
++      readonly consume?: boolean | undefined
++    }
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    options?: {
++      readonly attributes?: SpanLinkAttributes | undefined
++      readonly consume?: boolean | undefined
++    }
++  ): any =>
++    appendTraceRef(self, {
++      source: "lastFailure",
++      name: undefined,
++      groupKey: undefined,
++      mode: "link",
++      consume: options?.consume ?? true,
++      attributes: options?.attributes
++    })
++)
++
++/**
++ * Continues a trace (parent-child) from the most recent typed failure span on
++ * the same component instance. Consumes the stored failure span by default
++ * (`consume: true`).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const continueFromLastFailure: {
++  (options?: {
++    readonly consume?: boolean | undefined
++  }): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable>(
++    self: C,
++    options?: {
++      readonly consume?: boolean | undefined
++    }
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    options?: {
++      readonly consume?: boolean | undefined
++    }
++  ): any =>
++    appendTraceRef(self, {
++      source: "lastFailure",
++      name: undefined,
++      groupKey: undefined,
++      mode: "parent",
++      consume: options?.consume ?? true,
++      attributes: undefined
++    })
++)
++
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/src/MessageLog.ts b/src/MessageLog.ts
+index 529efddd755a4c934a415ad99dccf2a036d95607..eb6dbec2ef887705818f6937b60e109b318feb73 100644
+--- a/src/MessageLog.ts
++++ b/src/MessageLog.ts
+@@ -626,14 +626,22 @@ export interface MountEnded extends InstanceBase {
+  * @category models
+  * @since 0.1.0
+  */
++export interface SpanLink {
++  readonly traceId: string
++  readonly spanId: string
++  readonly attributes?: Readonly<Record<string, string | number | boolean>>
++}
++
+ export interface CommandStarted extends InstanceBase {
+   readonly _tag: "CommandStarted"
+   readonly name: string
+   readonly issued: Issued
+   readonly spanId: string
+   readonly traceId: string
+-  /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan`. */
++  /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan` or `Command.continueFrom`. */
+   readonly parentSpanId?: string
++  /** Span links attached to this run via `Command.withSpanLink`, `Command.linkFrom`, or `Command.linkFromLastFailure`. */
++  readonly links?: ReadonlyArray<SpanLink>
+ }
+ 
+ /**
+@@ -1292,7 +1300,21 @@ export const Wire = Schema.Union([
+     issued: IssuedWire,
+     spanId: Schema.String,
+     traceId: Schema.String,
+-    parentSpanId: Schema.optionalKey(Schema.String)
++    parentSpanId: Schema.optionalKey(Schema.String),
++    links: Schema.optionalKey(
++      Schema.Array(
++        Schema.Struct({
++          traceId: Schema.String,
++          spanId: Schema.String,
++          attributes: Schema.optionalKey(
++            Schema.Record(
++              Schema.String,
++              Schema.Union([Schema.String, Schema.Number, Schema.Boolean])
++            )
++          )
++        })
++      )
++    )
+   }),
+   Schema.TaggedStruct("CommandAwaiting", {
+     ...InstanceWire,
+@@ -1700,7 +1722,10 @@ export const makeEncoder = (options?: {
+             traceId: entry.traceId,
+             ...(entry.parentSpanId === undefined
+               ? undefined
+-              : { parentSpanId: entry.parentSpanId })
++              : { parentSpanId: entry.parentSpanId }),
++            ...(entry.links === undefined
++              ? undefined
++              : { links: entry.links })
+           }
+         case "CommandAwaiting":
+           return {
+diff --git a/src/internal/commandRun.ts b/src/internal/commandRun.ts
+index 94a1b222efe98141177448757ae0b567ab392ff6..86cc9e9d1f3f163578ac68472cc90857ea2723da 100644
+--- a/src/internal/commandRun.ts
++++ b/src/internal/commandRun.ts
+@@ -58,10 +58,15 @@ type CleanupFailed = (
+   cause: Cause.Cause<unknown>
+ ) => unknown
+ 
++const traceSlotKey = (name: string, groupKey: string | undefined): string =>
++  groupKey === undefined ? name : `${name}\0${groupKey}`
++
+ class Runs implements Kernel.Runs {
+   readonly inst: Kernel.Instance
+   readonly cleanupFailed: CleanupFailed
+   readonly list: Array<Run> = []
++  readonly lastSpans: Map<string, Command.SpanContext> = new Map()
++  lastFailureSpan: Command.SpanContext | undefined = undefined
+   left: (<A>(f: () => A) => A) | undefined
+   constructor(inst: Kernel.Instance, cleanupFailed: CleanupFailed) {
+     this.inst = inst
+@@ -70,6 +75,8 @@ class Runs implements Kernel.Runs {
+     ;(inst.swaps ??= []).push((waits) => this.swap(waits))
+   }
+   close(): void {
++    this.lastSpans.clear()
++    this.lastFailureSpan = undefined
+     const inst = this.inst
+     queryCore.loaded?.run.closing(inst)
+     this.left = follow(inst.tree)
+@@ -207,13 +214,56 @@ class Runs implements Kernel.Runs {
+     const attributes = run.message === undefined
+       ? { path: inst.path, mode: command.mode }
+       : { path: inst.path, mode: command.mode, message: run.message }
+-    const parentSpan = command.parentSpan
++    let parentSpan = command.parentSpan
++    const resolvedLinks: Array<{
++      readonly span: Tracer.ExternalSpan
++      readonly attributes: Command.SpanLinkAttributes
++    }> = []
++    if (command.spanLinks !== undefined) {
++      for (const link of command.spanLinks) {
++        resolvedLinks.push({
++          span: Tracer.externalSpan(link.span),
++          attributes: link.attributes ?? {}
++        })
++      }
++    }
++    if (command.traceRefs !== undefined) {
++      for (const ref of command.traceRefs) {
++        let stored: Command.SpanContext | undefined
++        if (ref.source === "lastFailure") {
++          stored = this.lastFailureSpan
++          if (ref.consume) this.lastFailureSpan = undefined
++        } else if (ref.name !== undefined) {
++          const key = traceSlotKey(ref.name, ref.groupKey)
++          stored = this.lastSpans.get(key)
++          if (ref.consume) {
++            this.lastSpans.delete(key)
++            if (
++              ref.groupKey !== undefined &&
++              this.lastSpans.get(ref.name) === stored
++            ) {
++              this.lastSpans.delete(ref.name)
++            }
++          }
++        }
++        if (stored !== undefined) {
++          if (ref.mode === "parent") parentSpan ??= stored
++          else {
++            resolvedLinks.push({
++              span: Tracer.externalSpan(stored),
++              attributes: ref.attributes ?? {}
++            })
++          }
++        }
++      }
++    }
+     const program = Effect.useSpan(
+       command.name,
+       // Without a parent the run starts its own trace: the runtime's span is the mount's, stale for a click.
+       {
+         attributes,
+         parent: parentSpan && Tracer.externalSpan(parentSpan),
++        ...(resolvedLinks.length > 0 ? { links: resolvedLinks } : undefined),
+         root: true
+       },
+       (span): Effect.Effect<unknown, unknown, any> => {
+@@ -231,6 +281,17 @@ class Runs implements Kernel.Runs {
+               traceId: span.traceId,
+               ...(Option.isSome(span.parent)
+                 ? { parentSpanId: span.parent.value.spanId }
++                : undefined),
++              ...(resolvedLinks.length > 0
++                ? {
++                  links: resolvedLinks.map((link) => ({
++                    traceId: link.span.traceId,
++                    spanId: link.span.spanId,
++                    ...(Object.keys(link.attributes).length > 0
++                      ? { attributes: link.attributes }
++                      : undefined)
++                  }))
++                }
+                 : undefined)
+             })
+           )
+@@ -390,6 +451,19 @@ class Runs implements Kernel.Runs {
+       )
+       return
+     }
++    if (run.span !== undefined) {
++      if (Exit.isSuccess(exit)) {
++        this.lastSpans.set(
++          traceSlotKey(command.name, command.groupKey),
++          run.span
++        )
++        if (command.groupKey !== undefined) {
++          this.lastSpans.set(command.name, run.span)
++        }
++      } else if (Exit.isFailure(exit)) {
++        this.lastFailureSpan = run.span
++      }
++    }
+     if (Exit.isSuccess(exit) && command._tag === "Stream") {
+       this.remove(run)
+       ended(inst, run)

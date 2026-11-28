@@ -18,7 +18,11 @@ This RFC evaluates how to bring the strongest ergonomics of `effect-app/packages
    - **Commands remain atomic per execution phase** (`Preflight` -> user dialog -> `Execute`). Side effects only run inside `Command.Service` bodies after `update` approves the transition.
    - **Scoped `Deferred` bridges** (`SubscriptionRef<Option<Deferred<Answer>>>` + `Effect.acquireUseRelease`, as in Tim Smart's `bunnings-lite` `StoreSearchPrompt`) are reserved strictly for singleton shell drawers outside an inert page, and the prompt Command returns the user's answer to `update` rather than chaining mutations behind the caller's back.
    - **`stream: true` Commands** are reserved strictly for genuine multi-phase backend/runtime progress after user confirmation (such as streaming job steps or `PendingJoin`), rendered via inline `@effect/ui-kit` `Progress` and `CommandResult` panels — with `ToastProvider` strictly opt-in from `update` via `$.send`.
-   - **OTel trace correlation across human pauses (upstream-minimal `Command.withParentSpan`):** Keep `span: Command.SpanContext` **only** on transient pause-and-resume confirmation/session prompt states (`ReleaseAlertState`, `DispatchModalState`, `SessionPromptState`) and pass it to the follow-up Command via `Command.withParentSpan(span)`. Terminal handlers ignore the 2nd `span` argument; there is no `CommandTrace.ts`, no "last span" fields in `Model`/`CommandFlow`, and no DOM trace panel (traces are inspected in OTel / `@effect/ui-devtools`). Downstream execution spans, invalidated query refetches, and server RPC handlers all share one unified `traceId` with zero human think-time inflation.
+   - **OTel trace correlation across human pauses (Option 5a — zero-string runtime `Command.linkFrom` / `Command.continueFrom`):** `@effect/ui`'s per-instance `Runs` runtime (patched via `patches/@effect__ui@0.0.0.patch`) automatically records each successful Command's span keyed by `(Command.Definition, groupKey)` and the most recent typed failure's span in `lastFailureSpan` (both cleared on unmount). Follow-up Commands declare causal correlation directly at the issue site with **0 `SpanContext`s in `Model`/`Message` and 0 string trace-slot constants**:
+     - `Command.linkFrom(PreflightDef, { group, attributes })` — OTel `SpanLink` across human think-time pauses (`Preflight -> 30s -> Confirm`), starting a fresh root trace with zero duration inflation and consuming the stored span by default (`consume: true`).
+     - `Command.linkFromLastFailure({ attributes })` — OTel `SpanLink` from `RefreshSession` back to the failed Command that triggered `SessionExpiredError`.
+     - `Command.continueFrom(RefreshSession)` — parent-child continuation (`same traceId`) from `RefreshSession` into the automatically replayed Command and its invalidated `GetWarehouseCarts` refetch.
+     - _(Compare with `main`'s Option 2 (`#24`), which stores `span: Command.SpanContext` on transient confirmation/session prompt states and pipes `Command.withParentSpan(span)`, and Option 5b, which wraps `Command.withSpanLink` in a thin userland helper without patching `@effect/ui`.)_
 
 ---
 
@@ -114,36 +118,43 @@ sequenceDiagram
 
 Every `Command.Service` run (both single-shot `"Effect"` and `"Stream"`) opens one root span named after the Command key and provides it as `Tracer.ParentSpan`. All downstream RPC client spans (`RpcClient`), server handlers (via Effect RPC span propagation), and invalidated `Query.Service` refetches automatically appear as children of that Command span.
 
-### 3.2 Multi-Step Workflows Across Human Think-Time (`Command.withParentSpan`)
+### 3.2 Multi-Step Workflows Across Human Think-Time (Option 5a: Zero-String `Command.linkFrom` / `Command.continueFrom`)
 
-When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> `AlertDialog` -> `ReleaseCart`, or `SessionExpiredError` -> `RefreshSession` -> replayed Command), **do not** keep a root span open across the dialog. Instead, use `@effect/ui@dec1ca9`'s native parent-span API (`Effect-TS/ui#599`):
+When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> `AlertDialog` -> `ReleaseCart`, or `SessionExpiredError` -> `RefreshSession` -> replayed Command), **do not** keep a root span open across the dialog, and avoid threading `Command.SpanContext` through `Model` and `Message` schemas.
 
-1. **Receive `Command.SpanContext` directly from `Command.match` / `Command.map` — only at pause-and-resume boundaries:** Both `onSuccess(value, span)` and `onFailure(error, span)` receive the run's Schema-serializable `Command.SpanContext` (`{ traceId, spanId, sampled }`) as their 2nd argument. Store `span: Command.SpanContext` **solely** on the transient confirmation or session-refresh prompt states that genuinely continue the workflow (`ReleaseAlertState`, `DispatchModalState`, `SessionPromptState`). Terminal handlers (`UnblockCart`, `BlockCart`, `ReleaseCart`, `DispatchCartBatch`) ignore the 2nd `span` argument completely. Never call `Effect.currentSpan` or `Date.now()` inside `update` — keep span metadata as explicit Message/Model data so `Story.fromLog` stays deterministic.
-2. **Continue the trace via `Command.withParentSpan(span)` (zero custom trace helpers):** Pipe follow-up `"Effect"` or `"Stream"` Commands through `Command.withParentSpan(parentSpan)` (works on either side of `Command.match` / `Command.map` and automatically treats `null`, `undefined`, and `@effect/ui`'s all-zero `noSpan` as no-ops — no `CommandTrace.ts` wrapper needed).
-   - `@effect/ui` parents the follow-up Command's root span directly to `parentSpan` (same `traceId`, new `spanId`, `parent: parentSpan`), leaving the closed preflight span's duration untouched across arbitrarily long human think-time.
-   - Any `Query.Service` refetches triggered by `invalidates` automatically inherit the follow-up Command span as their parent.
-   - Outgoing `RpcClient` requests propagate the same `traceId` and parent `spanId` via Effect RPC span propagation into server `WarehouseStore` spans.
-3. **Zero "last span" state and zero DOM trace panel:** Traces belong in OTel exporters and `@effect/ui-devtools` `MessageLog`, not in app DOM or `lastOriginSpan` / `lastExecutionSpan` Model fields. Retrying from a non-session error banner starts a fresh root trace (`undefined`).
-4. **When OTel `SpanLink`s still apply:** `Command.withParentSpan` models linear 1-to-1 or tree-shaped causal chains (`Preflight -> Execute`, `Failed -> RefreshSession -> Replay`). Reserve OTel `SpanLink`s for **many-to-one fan-in** scenarios where a single downstream job aggregates multiple independent upstream traces (for example, a batch settlement triggered by several unrelated operator actions).
+With the upstream-ready `@effect/ui` patch (`patches/@effect__ui@0.0.0.patch`, Option 5a):
+
+1. **Zero spans in `Model`/`Message`, zero string trace slots:** `@effect/ui`'s per-instance `Runs` runtime automatically stores each successful Command run's span keyed by `(Command.Definition, groupKey)` (plus unscoped `name`) and the most recent typed failure in `lastFailureSpan`, clearing both on unmount (`Runs.close()`).
+2. **Choose OTel `SpanLink` vs parent-child directly at the issue site:**
+   - `Command.linkFrom(PreflightDef, { group: { cartId }, attributes })` attaches an OTel `SpanLink` from the new root trace (`ReleaseCart` / `DispatchCartBatch`) to that exact cart's `Preflight` span without inflating duration across human think-time, and consumes the stored span (`consume: true`) so subsequent retries start clean.
+   - `Command.linkFromLastFailure({ attributes })` links `RefreshSession` to the failed Command that triggered `SessionExpiredError`.
+   - `Command.continueFrom(RefreshSession)` continues `RefreshSession`'s trace as a parent-child span into the automatically replayed Command and its invalidated `GetWarehouseCarts` refetch.
+   - `Command.withSpanLink(span, attributes)` remains available for explicit manual `SpanLink`s (ignoring `null`, `undefined`, and all-zero `noSpan`), and `MessageLog.CommandStarted` records resolved `links` for DevTools/replay inspection.
+3. **Comparison with `main` (`#19 + #23 + #24 + #11`) and Option 5b:**
+   - **`main` (`#24`, Option 2):** Requires zero `@effect/ui` patch, storing `span: Command.SpanContext` on the 3 transient prompt states (`ReleaseAlertState`, `DispatchModalState`, `SessionPromptState`) and piping `Command.withParentSpan(span)`.
+   - **Option 5a (this branch, PR #27):** Moves span bookkeeping into `@effect/ui`'s `Runs` runtime keyed by `(Command.Definition, group)` + `lastFailureSpan`, eliminating all `SpanContext` and `withParentSpan` references from `src/` while giving first-class OTel `SpanLink`s + `MessageLog.CommandStarted.links`.
+   - **Option 5b:** Keeps `@effect/ui` unpatched by layering a small userland wrapper; trades away runtime-managed `(Definition, group)` keying and `MessageLog.CommandStarted.links`.
 
 ```ts
-// Issuing a follow-up Command parented to the transient prompt's span:
-WarehouseCommands.ReleaseCart.make({ cartId, simulateExpired }).pipe(
-  Command.withParentSpan(options.parentSpan),
-  Command.match({
-    onSuccess: (value) =>
-      WarehouseMessage.SucceededRelease({
-        cartCode: value.cart.code,
-        clearedPicks: value.clearedPicks
-      }),
-    onFailure: (error, span) =>
-      WarehouseMessage.FailedAction({
-        retry,
-        intent,
-        error,
-        span,
-        fromBlockDialog: false
+// Confirm step linked via OTel SpanLink to the same cart's Preflight span (0 SpanContext in Model):
+const base = WarehouseCommands.ReleaseCart.make({ cartId, simulateExpired })
+const linked = continueSession
+  ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession))
+  : base.pipe(
+      Command.linkFrom(WarehouseCommands.PreflightReleaseCart, {
+        group: { cartId },
+        attributes: { "link.type": "follows-from", "workflow.phase": "confirm" }
       })
+    )
+
+// Session refresh linked to the failed Command that triggered SessionExpiredError:
+WarehouseCommands.RefreshSession.make().pipe(
+  Command.linkFromLastFailure({
+    attributes: { "link.type": "follows-from", "workflow.phase": "session-refresh" }
+  }),
+  Command.match({
+    onSuccess: () => WarehouseMessage.SucceededSessionRefresh(),
+    onFailure: (error) => WarehouseMessage.FailedSessionRefresh({ error })
   })
 )
 ```

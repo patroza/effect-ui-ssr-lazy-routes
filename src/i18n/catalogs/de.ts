@@ -203,9 +203,9 @@ export const catalog: MessageCatalog = {
   "warehouse.pageTitle": "Lagerkonsole",
   "warehouse.heading": "Lager-Command-Konsole",
   "warehouse.subtitle":
-    "MVU-Command-Workflows nach Vorbild von macs-holding/scanner: atomare Vorprüfungs- & Ausführungs-Commands, kontrollierte AlertDialog-/Dialog-Abfragen, minimales Command.withParentSpan-Tracing, Streaming-Fortschritt und optionale Toasts.",
+    "MVU-Command-Workflows nach Vorbild von macs-holding/scanner: atomare Vorprüfungs- & Ausführungs-Commands, kontrollierte AlertDialog-/Dialog-Abfragen, stringfreies Command.linkFrom-/Command.continueFrom-Tracing, Streaming-Fortschritt und optionale Toasts.",
   "warehouse.patternSummary":
-    "Das Model steuert Bestätigungen & Entwürfe · Commands kapseln RPC & Invalidierung · Command.withParentSpan vereint mehrstufige Traces in OTel",
+    "Das Model steuert Bestätigungen & Entwürfe · Commands kapseln RPC & Invalidierung · Command.linkFrom / continueFrom verknüpft mehrstufige Traces ohne Spans im Model",
   "warehouse.simSessionExpired": "Abgelaufene Sitzung simulieren",
   "warehouse.simCheckoutConflict": "Checkout-Konflikt simulieren",
   "warehouse.optInToasts": "Zusätzlich Toast-Benachrichtigungen anzeigen",
