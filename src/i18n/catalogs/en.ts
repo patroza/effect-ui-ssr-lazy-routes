@@ -203,9 +203,9 @@ export const catalog: MessageCatalog = {
   "warehouse.pageTitle": "Warehouse Console",
   "warehouse.heading": "Warehouse Command Console",
   "warehouse.subtitle":
-    "MVU Command workflows modeled after macs-holding/scanner: atomic preflight & execution Commands, Signal-free AlertDialog / Dialog gates, automatic runtime tracing, inline streaming progress, and opt-in ToastProvider.",
+    "MVU Command workflows modeled after macs-holding/scanner: encapsulated ConfirmedAction child workflows owning modal drafts and private Command.withParentSpan tracing, optimistic cache updates, inline streaming progress, and opt-in ToastProvider.",
   "warehouse.patternSummary":
-    "Model owns confirmation & draft gates · Commands own RPC execution & invalidation · Runtime traces every run automatically with zero span state",
+    "ConfirmedAction encapsulates preflight, draft validation & private SpanContext · Parent owns domain outcomes only · Zero trace plumbing in page state",
   "warehouse.simSessionExpired": "Simulate expired session",
   "warehouse.simCheckoutConflict": "Simulate checkout conflict",
   "warehouse.optInToasts": "Also show toast notifications",
@@ -239,7 +239,9 @@ export const catalog: MessageCatalog = {
   "warehouse.fields.note.desc": "Required for damage or other holds; preserved on failure.",
   "warehouse.releaseAlertTitle": "Release cart {cartCode}?",
   "warehouse.releaseAlertDescription":
-    "Releasing returns this cart to the pool and clears its local assignment. You cannot undo this step.",
+    "Releasing {cartCode} clears {pickCount, plural, one {# pick} other {# picks}} and returns this cart to the pool. You cannot undo this step.",
+  "warehouse.releaseConfirmLabel": "Type {cartCode} to confirm",
+  "warehouse.releaseConfirmError": "Enter {cartCode} to confirm release.",
   "warehouse.releaseConfirm": "Release cart",
   "warehouse.dispatchTitleClean": "Dispatch batch for {cartCode}?",
   "warehouse.dispatchTitleWarn": "Confirm dispatch with warnings ({cartCode})",

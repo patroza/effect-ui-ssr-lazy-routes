@@ -27,7 +27,8 @@ export const PendingRetryAction = Schema.Union([
     cartCode: Schema.String
   }),
   Schema.TaggedStruct("RetryRelease", {
-    preflight: Warehouse.PreflightReleaseResult
+    preflight: Warehouse.PreflightReleaseResult,
+    draft: Schema.String
   }),
   Schema.TaggedStruct("RetryPreflightDispatch", {
     cartId: Schema.String,
@@ -35,7 +36,7 @@ export const PendingRetryAction = Schema.Union([
   }),
   Schema.TaggedStruct("RetryDispatchStream", {
     preflight: Warehouse.PreflightDispatchResult,
-    auditNote: Schema.String
+    draft: Schema.String
   })
 ])
 export type PendingRetryAction = typeof PendingRetryAction.Type
@@ -55,13 +56,7 @@ const WorkflowSuccess = Schema.Struct({
 const WarehouseFlow = CommandFlow.makeCommandFlow({
   intent: WorkflowIntent,
   draft: Schema.Null,
-  progress: Schema.Struct({
-    cartId: Schema.String,
-    cartCode: Schema.String,
-    step: Warehouse.DispatchStepKey,
-    completed: Schema.Finite,
-    total: Schema.Finite
-  }),
+  progress: Schema.Null,
   result: WorkflowSuccess,
   error: Warehouse.WarehouseDomainError
 })
@@ -74,15 +69,30 @@ const BlockDialogState = Schema.Struct({
   failure: Schema.NullOr(Warehouse.WarehouseDomainError)
 })
 
-const ReleaseAlertState = Schema.Struct({
-  preflight: Warehouse.PreflightReleaseResult,
-  submitting: Schema.Boolean
+const ActiveReleaseState = Schema.Struct({
+  runId: Schema.Finite,
+  cartId: Schema.String,
+  cartCode: Schema.String,
+  phase: Schema.Literals(["preflighting", "confirming", "executing"]),
+  resume: Schema.NullOr(
+    Schema.Struct({
+      preflight: Warehouse.PreflightReleaseResult,
+      draft: Schema.String
+    })
+  )
 })
 
-const DispatchModalState = Schema.Struct({
-  preflight: Warehouse.PreflightDispatchResult,
-  auditNote: Schema.String,
-  noteError: Schema.Boolean
+const ActiveDispatchState = Schema.Struct({
+  runId: Schema.Finite,
+  cartId: Schema.String,
+  cartCode: Schema.String,
+  phase: Schema.Literals(["preflighting", "confirming", "executing"]),
+  resume: Schema.NullOr(
+    Schema.Struct({
+      preflight: Warehouse.PreflightDispatchResult,
+      draft: Schema.String
+    })
+  )
 })
 
 const SessionPromptState = Schema.Struct({
@@ -94,17 +104,12 @@ const WarehouseModelSchema = Schema.Struct({
   simSessionExpired: Schema.Boolean,
   simCheckoutConflict: Schema.Boolean,
   toastsEnabled: Schema.Boolean,
+  nextRunId: Schema.Finite,
   blockDialog: Schema.NullOr(BlockDialogState),
-  releaseAlert: Schema.NullOr(ReleaseAlertState),
-  dispatchModal: Schema.NullOr(DispatchModalState),
+  activeRelease: Schema.NullOr(ActiveReleaseState),
+  activeDispatch: Schema.NullOr(ActiveDispatchState),
   sessionPrompt: Schema.NullOr(SessionPromptState),
   lastRetry: Schema.NullOr(PendingRetryAction),
-  preparing: Schema.NullOr(
-    Schema.Struct({
-      cartId: Schema.String,
-      action: Schema.Literals(["release", "dispatch"])
-    })
-  ),
   flow: WarehouseFlow.State
 })
 export type WarehouseModel = typeof WarehouseModelSchema.Type
@@ -115,46 +120,44 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   ToggledOptInToasts: {},
   ClickedRefreshCarts: {},
   ClickedUnblock: { cartId: Schema.String, cartCode: Schema.String },
-  SucceededUnblock: {
-    cartId: Schema.String,
-    cartCode: Schema.String
-  },
+  SucceededUnblock: { cartId: Schema.String, cartCode: Schema.String },
   ClickedOpenBlockDialog: { cartId: Schema.String, cartCode: Schema.String },
   ChangedBlockReason: { reason: Warehouse.BlockReason },
   ChangedBlockNote: { note: Schema.String },
   BlurredBlockField: { path: Warehouse.BlockCartFieldPath },
   RequestedCloseBlockDialog: {},
   SubmittedBlockForm: {},
-  SucceededBlock: {
-    cartCode: Schema.String,
-    reason: Warehouse.BlockReason
-  },
+  SucceededBlock: { cartCode: Schema.String, reason: Warehouse.BlockReason },
   ClickedReleaseCart: { cartId: Schema.String, cartCode: Schema.String },
-  SucceededPreflightRelease: {
-    preflight: Warehouse.PreflightReleaseResult
-  },
-  RequestedCloseReleaseAlert: {},
-  ConfirmedReleaseCart: {},
-  SucceededRelease: {
-    cartCode: Schema.String,
-    clearedPicks: Schema.Finite
-  },
-  ClickedDispatchCart: { cartId: Schema.String, cartCode: Schema.String },
-  SucceededPreflightDispatch: {
-    preflight: Warehouse.PreflightDispatchResult
-  },
-  ChangedDispatchAuditNote: { note: Schema.String },
-  RequestedCloseDispatchModal: {},
-  ConfirmedDispatchCart: {},
-  ProgressedDispatch: {
+  ReleasePreflightReady: {},
+  ReleaseStarted: {},
+  ReleaseCompleted: { cartId: Schema.String, cartCode: Schema.String, clearedPicks: Schema.Finite },
+  ReleaseFailed: {
     cartId: Schema.String,
     cartCode: Schema.String,
-    step: Warehouse.DispatchStepKey,
-    completed: Schema.Finite,
-    total: Schema.Finite,
-    batchId: Schema.NullOr(Schema.String)
+    phase: Schema.Literals(["preflight", "execute"]),
+    error: Warehouse.WarehouseDomainError,
+    preflight: Schema.NullOr(Warehouse.PreflightReleaseResult),
+    draft: Schema.NullOr(Schema.String)
   },
-  ClickedCancelDispatch: { cartId: Schema.String },
+  ReleaseCancelled: {},
+  ClickedDispatchCart: { cartId: Schema.String, cartCode: Schema.String },
+  DispatchPreflightReady: {},
+  DispatchStarted: { cartId: Schema.String, cartCode: Schema.String },
+  DispatchCompleted: { cartId: Schema.String, cartCode: Schema.String, batchId: Schema.String },
+  DispatchFailed: {
+    cartId: Schema.String,
+    cartCode: Schema.String,
+    phase: Schema.Literals(["preflight", "execute"]),
+    error: Warehouse.WarehouseDomainError,
+    preflight: Schema.NullOr(Warehouse.PreflightDispatchResult),
+    draft: Schema.NullOr(Schema.String)
+  },
+  DispatchCancelled: {
+    cartId: Schema.String,
+    cartCode: Schema.String,
+    phase: Schema.Literals(["confirming", "executing"])
+  },
   FailedAction: {
     retry: PendingRetryAction,
     intent: WorkflowIntent,
@@ -166,9 +169,7 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   RequestedCloseSessionPrompt: {},
   ConfirmedSessionRefresh: {},
   SucceededSessionRefresh: {},
-  FailedSessionRefresh: {
-    error: Warehouse.WarehouseDomainError
-  }
+  FailedSessionRefresh: { error: Warehouse.WarehouseDomainError }
 })
 export type WarehouseMsg = typeof WarehouseMessage.Type
 
@@ -195,118 +196,6 @@ const intentOfAction = (action: PendingRetryAction): WorkflowIntent => {
   }
 }
 
-const issuePendingAction = (
-  action: PendingRetryAction,
-  options: {
-    readonly simulateConflict: boolean
-    readonly simulateExpired: boolean
-  }
-) => {
-  const intent = intentOfAction(action)
-  const onFailure = (error: Warehouse.WarehouseDomainError, fromBlockDialog = false) =>
-    WarehouseMessage.FailedAction({
-      retry: action,
-      intent,
-      error,
-      fromBlockDialog
-    })
-
-  switch (action._tag) {
-    case "RetryUnblock":
-      return WarehouseCommands.UnblockCart.make({
-        cartId: action.cartId,
-        simulateConflict: options.simulateConflict,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.afterRefetch("2 seconds"),
-        Command.match({
-          onSuccess: (value) =>
-            WarehouseMessage.SucceededUnblock({
-              cartId: value.id,
-              cartCode: value.code
-            }),
-          onFailure: (error) => onFailure(error)
-        })
-      )
-    case "RetryBlock":
-      return WarehouseCommands.BlockCart.make({
-        cartId: action.cartId,
-        reason: action.reason,
-        note: action.note,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.match({
-          onSuccess: (value) =>
-            WarehouseMessage.SucceededBlock({
-              cartCode: value.code,
-              reason: action.reason
-            }),
-          onFailure: (error) => onFailure(error, true)
-        })
-      )
-    case "RetryPreflightRelease":
-      return WarehouseCommands.PreflightReleaseCart.make({
-        cartId: action.cartId,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.match({
-          onSuccess: (preflight) =>
-            WarehouseMessage.SucceededPreflightRelease({
-              preflight
-            }),
-          onFailure: (error) => onFailure(error)
-        })
-      )
-    case "RetryRelease":
-      return WarehouseCommands.ReleaseCart.make({
-        cartId: action.preflight.cartId,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.match({
-          onSuccess: (value) =>
-            WarehouseMessage.SucceededRelease({
-              cartCode: value.cart.code,
-              clearedPicks: value.clearedPicks
-            }),
-          onFailure: (error) => onFailure(error)
-        })
-      )
-    case "RetryPreflightDispatch":
-      return WarehouseCommands.PreflightDispatchCart.make({
-        cartId: action.cartId,
-        simulateConflict: options.simulateConflict,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.match({
-          onSuccess: (preflight) =>
-            WarehouseMessage.SucceededPreflightDispatch({
-              preflight
-            }),
-          onFailure: (error) => onFailure(error)
-        })
-      )
-    case "RetryDispatchStream":
-      return WarehouseCommands.DispatchCartBatch.make({
-        cartId: action.preflight.cartId,
-        auditNote: action.auditNote,
-        simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.match({
-          onSuccess: (value) =>
-            WarehouseMessage.ProgressedDispatch({
-              cartId: action.preflight.cartId,
-              cartCode: action.preflight.cartCode,
-              step: value.step,
-              completed: value.completed,
-              total: value.total,
-              batchId: value.batchId
-            }),
-          onFailure: (error) => onFailure(error)
-        })
-      )
-  }
-}
-
 export const WarehouseConsoleSpec = Html.component({
   name: "WarehouseConsole",
   model: WarehouseModelSchema,
@@ -320,10 +209,10 @@ export const WarehouseConsoleSpec = Html.component({
   },
   restore: (model) => ({
     ...model,
-    preparing: null,
+    activeRelease: null,
+    activeDispatch: null,
     flow: WarehouseFlow.restore(model.flow),
     blockDialog: model.blockDialog === null ? null : { ...model.blockDialog, submitting: false },
-    releaseAlert: model.releaseAlert === null ? null : { ...model.releaseAlert, submitting: false },
     sessionPrompt: model.sessionPrompt === null ? null : { ...model.sessionPrompt, refreshing: false }
   })
 })
@@ -332,12 +221,12 @@ export const initWarehouseModel = WarehouseConsoleSpec.init(() => ({
   simSessionExpired: false,
   simCheckoutConflict: false,
   toastsEnabled: false,
+  nextRunId: 1,
   blockDialog: null,
-  releaseAlert: null,
-  dispatchModal: null,
+  activeRelease: null,
+  activeDispatch: null,
   sessionPrompt: null,
   lastRetry: null,
-  preparing: null,
   flow: WarehouseFlow.idle
 }))
 
@@ -383,6 +272,84 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
   const updateBlockDialog = (updater: (dialog: typeof BlockDialogState.Type) => typeof BlockDialogState.Type) =>
     $.model.blockDialog === null ? $.model : $.evolve({ blockDialog: updater($.model.blockDialog) })
 
+  const handleFailure = (params: {
+    readonly retry: PendingRetryAction
+    readonly intent: WorkflowIntent
+    readonly error: Warehouse.WarehouseDomainError
+    readonly fromBlockDialog: boolean
+    readonly clearRelease?: boolean
+    readonly clearDispatch?: boolean
+    readonly wasDispatchExecuting?: boolean
+  }) => {
+    const { retry, intent, error, fromBlockDialog } = params
+    const clearWorkflows = {
+      ...(params.clearRelease === true ? { activeRelease: null } : {}),
+      ...(params.clearDispatch === true ? { activeDispatch: null } : {})
+    }
+
+    if (error._tag === "SessionExpiredError") {
+      const paused = $.evolve({
+        ...clearWorkflows,
+        blockDialog: $.model.blockDialog === null ? null : { ...$.model.blockDialog, submitting: false },
+        flow: WarehouseFlow.idle,
+        sessionPrompt: {
+          pending: retry,
+          refreshing: false
+        }
+      })
+      return params.wasDispatchExecuting === true && $.model.toastsEnabled
+        ? paused.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(intent.cartId) })
+        : paused
+    }
+
+    const description = Warehouse.describeWarehouseFailure(t, error)
+    if (fromBlockDialog && $.model.blockDialog !== null) {
+      return sendToast(
+        $.evolve({
+          blockDialog: {
+            ...$.model.blockDialog,
+            submitting: false,
+            failure: error
+          }
+        }),
+        `action-error-${intent.cartId}`,
+        t("warehouse.toastActionError"),
+        "error",
+        { description, timeout: 4000 }
+      )
+    }
+
+    const nextFlow = WarehouseFlow.failed($.model.flow, { intent, error })
+    const nextStep = $.evolve({
+      ...clearWorkflows,
+      flow: nextFlow,
+      lastRetry: retry
+    })
+
+    if (params.wasDispatchExecuting === true) {
+      return sendToast(
+        nextStep,
+        dispatchToastId(intent.cartId),
+        t("warehouse.toastDispatchError", { cartCode: intent.cartCode }),
+        "error",
+        { updateExisting: true, description, timeout: 4000 }
+      )
+    }
+    if (intent._tag === "Dispatch") {
+      return sendToast(
+        nextStep,
+        dispatchToastId(intent.cartId),
+        t("warehouse.toastDispatchError", { cartCode: intent.cartCode }),
+        "error",
+        { description, timeout: 4000 }
+      )
+    }
+    return sendToast(nextStep, `action-error-${intent.cartId}`, t("warehouse.toastActionError"), "error", {
+      description,
+      timeout: 4000
+    })
+  }
+
   const startPendingAction = (
     action: PendingRetryAction,
     overrides?: {
@@ -393,18 +360,30 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
   ) => {
     const model = $.model
     const intent = intentOfAction(action)
+    const simulateExpired = overrides?.simulateExpired ?? model.simSessionExpired
     const extraEvolve = overrides?.clearSessionPrompt === true ? { sessionPrompt: null } : {}
-    const effect = issuePendingAction(action, {
-      simulateConflict: model.simCheckoutConflict,
-      simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired
-    })
+
     switch (action._tag) {
       case "RetryUnblock":
         return $.evolve({
           ...extraEvolve,
           lastRetry: action,
           flow: WarehouseFlow.start(model.flow, intent, null)
-        }).run(effect)
+        }).run(
+          WarehouseCommands.UnblockCart.make({
+            cartId: action.cartId,
+            simulateConflict: model.simCheckoutConflict,
+            simulateExpired
+          }).pipe(
+            Command.afterRefetch("2 seconds"),
+            Command.match({
+              onSuccess: (value) => WarehouseMessage.SucceededUnblock({ cartId: value.id, cartCode: value.code }),
+              onFailure: (error) =>
+                WarehouseMessage.FailedAction({ retry: action, intent, error, fromBlockDialog: false })
+            })
+          )
+        )
+
       case "RetryBlock": {
         const blockDialog =
           model.blockDialog === null
@@ -420,46 +399,81 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           blockDialog,
           lastRetry: action,
           flow: blockDialog === null ? WarehouseFlow.start(model.flow, intent, null) : model.flow
-        }).run(effect)
+        }).run(
+          WarehouseCommands.BlockCart.make({
+            cartId: action.cartId,
+            reason: action.reason,
+            note: action.note,
+            simulateExpired
+          }).pipe(
+            Command.match({
+              onSuccess: (value) => WarehouseMessage.SucceededBlock({ cartCode: value.code, reason: action.reason }),
+              onFailure: (error) =>
+                WarehouseMessage.FailedAction({ retry: action, intent, error, fromBlockDialog: true })
+            })
+          )
+        )
       }
+
       case "RetryPreflightRelease":
-      case "RetryPreflightDispatch":
         return $.evolve({
           ...extraEvolve,
-          preparing: {
+          nextRunId: model.nextRunId + 1,
+          activeRelease: {
+            runId: model.nextRunId,
             cartId: action.cartId,
-            action: action._tag === "RetryPreflightRelease" ? "release" : "dispatch"
+            cartCode: action.cartCode,
+            phase: "preflighting",
+            resume: null
           },
           lastRetry: action,
           flow: WarehouseFlow.idle
-        }).run(effect)
+        })
+
       case "RetryRelease":
         return $.evolve({
           ...extraEvolve,
-          releaseAlert: model.releaseAlert === null ? null : { ...model.releaseAlert, submitting: true },
+          nextRunId: model.nextRunId + 1,
+          activeRelease: {
+            runId: model.nextRunId,
+            cartId: action.preflight.cartId,
+            cartCode: action.preflight.cartCode,
+            phase: "executing",
+            resume: { preflight: action.preflight, draft: action.draft }
+          },
           lastRetry: action,
-          flow: WarehouseFlow.start(model.flow, intent, null)
-        }).run(effect)
-      case "RetryDispatchStream": {
-        const flow = WarehouseFlow.start(model.flow, intent, {
-          cartId: action.preflight.cartId,
-          cartCode: action.preflight.cartCode,
-          step: "validate",
-          completed: 0,
-          total: 4
+          flow: WarehouseFlow.idle
         })
-        return sendToast(
-          $.evolve({
-            ...extraEvolve,
-            dispatchModal: null,
-            lastRetry: action,
-            flow
-          }),
-          dispatchToastId(action.preflight.cartId),
-          t("warehouse.toastDispatchRunning", { cartCode: action.preflight.cartCode }),
-          "loading"
-        ).run(effect)
-      }
+
+      case "RetryPreflightDispatch":
+        return $.evolve({
+          ...extraEvolve,
+          nextRunId: model.nextRunId + 1,
+          activeDispatch: {
+            runId: model.nextRunId,
+            cartId: action.cartId,
+            cartCode: action.cartCode,
+            phase: "preflighting",
+            resume: null
+          },
+          lastRetry: action,
+          flow: WarehouseFlow.idle
+        })
+
+      case "RetryDispatchStream":
+        return $.evolve({
+          ...extraEvolve,
+          nextRunId: model.nextRunId + 1,
+          activeDispatch: {
+            runId: model.nextRunId,
+            cartId: action.preflight.cartId,
+            cartCode: action.preflight.cartCode,
+            phase: "executing",
+            resume: { preflight: action.preflight, draft: action.draft }
+          },
+          lastRetry: action,
+          flow: WarehouseFlow.idle
+        })
     }
   }
 
@@ -475,10 +489,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       const description = t("warehouse.successUnblock", { cartCode })
       const nextFlow = WarehouseFlow.succeeded({ _tag: "Unblock", cartId, cartCode }, { message: description })
       return sendToast(
-        $.evolve({
-          flow: nextFlow,
-          lastRetry: null
-        }),
+        $.evolve({ flow: nextFlow, lastRetry: null }),
         `unblock-${cartId}`,
         t("warehouse.toastActionSuccess"),
         "success",
@@ -546,11 +557,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       const description = t("warehouse.successBlock", { cartCode, reason: reasonLabel })
       const nextFlow = WarehouseFlow.succeeded({ _tag: "Block", cartId, cartCode }, { message: description })
       return sendToast(
-        $.evolve({
-          blockDialog: null,
-          flow: nextFlow,
-          lastRetry: null
-        }),
+        $.evolve({ blockDialog: null, flow: nextFlow, lastRetry: null }),
         `block-${cartId}`,
         t("warehouse.toastActionSuccess"),
         "success",
@@ -561,35 +568,26 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ClickedReleaseCart: ({ cartId, cartCode }) =>
       startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }),
 
-    SucceededPreflightRelease: ({ preflight }) =>
-      $.evolve({
-        preparing: null,
-        lastRetry: null,
-        releaseAlert: {
-          preflight,
-          submitting: false
-        }
-      }),
+    ReleasePreflightReady: () =>
+      $.model.activeRelease === null
+        ? $.model
+        : $.evolve({
+            activeRelease: { ...$.model.activeRelease, phase: "confirming" },
+            lastRetry: null
+          }),
 
-    RequestedCloseReleaseAlert: () =>
-      $.model.releaseAlert?.submitting === true ? $.model : $.evolve({ releaseAlert: null }),
+    ReleaseStarted: () =>
+      $.model.activeRelease === null
+        ? $.model
+        : $.evolve({
+            activeRelease: { ...$.model.activeRelease, phase: "executing" }
+          }),
 
-    ConfirmedReleaseCart: () => {
-      const alert = $.model.releaseAlert
-      if (alert === null || alert.submitting) return $.model
-      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight })
-    },
-
-    SucceededRelease: ({ cartCode, clearedPicks }) => {
-      const cartId = $.model.releaseAlert?.preflight.cartId ?? "cart"
+    ReleaseCompleted: ({ cartId, cartCode, clearedPicks }) => {
       const description = t("warehouse.successRelease", { cartCode, clearedPicks })
       const nextFlow = WarehouseFlow.succeeded({ _tag: "Release", cartId, cartCode }, { message: description })
       return sendToast(
-        $.evolve({
-          releaseAlert: null,
-          lastRetry: null,
-          flow: nextFlow
-        }),
+        $.evolve({ activeRelease: null, lastRetry: null, flow: nextFlow }),
         `release-${cartId}`,
         t("warehouse.toastActionSuccess"),
         "success",
@@ -597,154 +595,83 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       )
     },
 
+    ReleaseFailed: ({ cartId, cartCode, phase, error, preflight, draft }) =>
+      handleFailure({
+        retry:
+          phase === "execute" && preflight !== null
+            ? { _tag: "RetryRelease", preflight, draft: draft ?? "" }
+            : { _tag: "RetryPreflightRelease", cartId, cartCode },
+        intent: { _tag: "Release", cartId, cartCode },
+        error,
+        fromBlockDialog: false,
+        clearRelease: true
+      }),
+
+    ReleaseCancelled: () => $.evolve({ activeRelease: null }),
+
     ClickedDispatchCart: ({ cartId, cartCode }) =>
       startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }),
 
-    SucceededPreflightDispatch: ({ preflight }) =>
-      $.evolve({
-        preparing: null,
-        lastRetry: null,
-        dispatchModal: {
-          preflight,
-          auditNote: "",
-          noteError: false
-        }
-      }),
-
-    ChangedDispatchAuditNote: ({ note }) =>
-      $.model.dispatchModal === null
+    DispatchPreflightReady: () =>
+      $.model.activeDispatch === null
         ? $.model
         : $.evolve({
-            dispatchModal: {
-              ...$.model.dispatchModal,
-              auditNote: note,
-              noteError: false
-            }
-          }),
-
-    RequestedCloseDispatchModal: () => $.evolve({ dispatchModal: null }),
-
-    ConfirmedDispatchCart: () => {
-      const modal = $.model.dispatchModal
-      if (modal === null) return $.model
-      if (modal.preflight.warningCount > 0 && modal.auditNote.trim().length < 5) {
-        return $.evolve({
-          dispatchModal: { ...modal, noteError: true }
-        })
-      }
-      return startPendingAction({
-        _tag: "RetryDispatchStream",
-        preflight: modal.preflight,
-        auditNote: modal.auditNote
-      })
-    },
-
-    ProgressedDispatch: ({ cartId, cartCode, step, completed, total, batchId }) => {
-      if (step === "erp" && batchId !== null) {
-        const message = t("warehouse.successDispatch", { batchId, cartCode })
-        const nextFlow = WarehouseFlow.succeeded({ _tag: "Dispatch", cartId, cartCode }, { message })
-        return sendToast(
-          $.evolve({
-            flow: nextFlow,
+            activeDispatch: { ...$.model.activeDispatch, phase: "confirming" },
             lastRetry: null
           }),
-          dispatchToastId(cartId),
-          t("warehouse.toastDispatchSuccess", { batchId }),
-          "success",
-          { updateExisting: true, description: message, timeout: 4000 }
-        )
-      }
-      return $.evolve({
-        flow: WarehouseFlow.progressed($.model.flow, {
-          cartId,
-          cartCode,
-          step,
-          completed,
-          total
-        })
-      })
+
+    DispatchStarted: ({ cartId, cartCode }) => {
+      const nextStep =
+        $.model.activeDispatch === null
+          ? $.set($.model)
+          : $.evolve({ activeDispatch: { ...$.model.activeDispatch, phase: "executing" } })
+      return sendToast(nextStep, dispatchToastId(cartId), t("warehouse.toastDispatchRunning", { cartCode }), "loading")
     },
 
-    ClickedCancelDispatch: ({ cartId }) => {
-      const intent: WorkflowIntent =
-        $.model.flow._tag === "Running" ? $.model.flow.intent : { _tag: "Dispatch", cartId, cartCode: cartId }
+    DispatchCompleted: ({ cartId, cartCode, batchId }) => {
+      const message = t("warehouse.successDispatch", { batchId, cartCode })
+      const nextFlow = WarehouseFlow.succeeded({ _tag: "Dispatch", cartId, cartCode }, { message })
+      return sendToast(
+        $.evolve({ activeDispatch: null, flow: nextFlow, lastRetry: null }),
+        dispatchToastId(cartId),
+        t("warehouse.toastDispatchSuccess", { batchId }),
+        "success",
+        { updateExisting: true, description: message, timeout: 4000 }
+      )
+    },
+
+    DispatchFailed: ({ cartId, cartCode, phase, error, preflight, draft }) =>
+      handleFailure({
+        retry:
+          phase === "execute" && preflight !== null
+            ? { _tag: "RetryDispatchStream", preflight, draft: draft ?? "" }
+            : { _tag: "RetryPreflightDispatch", cartId, cartCode },
+        intent: { _tag: "Dispatch", cartId, cartCode },
+        error,
+        fromBlockDialog: false,
+        clearDispatch: true,
+        wasDispatchExecuting: phase === "execute"
+      }),
+
+    DispatchCancelled: ({ cartId, cartCode, phase }) => {
+      if (phase === "confirming") {
+        return $.evolve({ activeDispatch: null })
+      }
       const next = $.evolve({
-        flow: WarehouseFlow.succeeded(intent, { message: t("warehouse.bannerCancelled") }),
+        activeDispatch: null,
+        flow: WarehouseFlow.succeeded(
+          { _tag: "Dispatch", cartId, cartCode },
+          { message: t("warehouse.bannerCancelled") }
+        ),
         lastRetry: null
-      }).run(Command.interrupt(WarehouseCommands.DispatchCartBatch, { cartId }))
+      })
       return $.model.toastsEnabled
         ? next.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(cartId) })
         : next
     },
 
-    FailedAction: ({ retry, intent, error, fromBlockDialog }) => {
-      if (error._tag === "SessionExpiredError") {
-        const paused = $.evolve({
-          preparing: null,
-          blockDialog: $.model.blockDialog === null ? null : { ...$.model.blockDialog, submitting: false },
-          releaseAlert: $.model.releaseAlert === null ? null : { ...$.model.releaseAlert, submitting: false },
-          flow: WarehouseFlow.idle,
-          sessionPrompt: {
-            pending: retry,
-            refreshing: false
-          }
-        })
-        return intent._tag === "Dispatch" && $.model.toastsEnabled
-          ? paused.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(intent.cartId) })
-          : paused
-      }
-
-      const description = Warehouse.describeWarehouseFailure(t, error)
-      if (fromBlockDialog && $.model.blockDialog !== null) {
-        return sendToast(
-          $.evolve({
-            blockDialog: {
-              ...$.model.blockDialog,
-              submitting: false,
-              failure: error
-            }
-          }),
-          `action-error-${intent.cartId}`,
-          t("warehouse.toastActionError"),
-          "error",
-          { description, timeout: 4000 }
-        )
-      }
-
-      const nextFlow = WarehouseFlow.failed($.model.flow, {
-        intent,
-        error
-      })
-      const nextStep = $.evolve({
-        preparing: null,
-        releaseAlert: null,
-        flow: nextFlow,
-        lastRetry: retry
-      })
-
-      if (retry._tag === "RetryDispatchStream") {
-        return sendToast(
-          nextStep,
-          dispatchToastId(intent.cartId),
-          t("warehouse.toastDispatchError", { cartCode: intent.cartCode }),
-          "error",
-          { updateExisting: true, description, timeout: 4000 }
-        )
-      }
-      if (intent._tag === "Dispatch") {
-        return sendToast(
-          nextStep,
-          dispatchToastId(intent.cartId),
-          t("warehouse.toastDispatchError", { cartCode: intent.cartCode }),
-          "error",
-          { description, timeout: 4000 }
-        )
-      }
-      return sendToast(nextStep, `action-error-${intent.cartId}`, t("warehouse.toastActionError"), "error", {
-        description,
-        timeout: 4000
-      })
-    },
+    FailedAction: ({ retry, intent, error, fromBlockDialog }) =>
+      handleFailure({ retry, intent, error, fromBlockDialog }),
 
     ClickedRetryLastError: () => {
       const retry = $.model.lastRetry

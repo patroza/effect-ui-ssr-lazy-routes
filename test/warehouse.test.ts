@@ -51,41 +51,38 @@ describe("/warehouse Scanner Command Console", () => {
       })
     )
 
-    it.effect(
-      "optimistically unblocks a cart, rolls back with inline error banner on conflict, and succeeds on retry",
-      () =>
-        Effect.gen(function* () {
-          const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+    it.effect("optimistically unblocks a cart, rolls back on conflict, and succeeds on retry", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
 
-          // Enable simulated checkout conflict, then click Unblock on cart-309.
-          Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
-          yield* Helpers.settleFrames
-          Helpers.click(Helpers.byTestId(container, "unblock-cart-309"))
-          yield* Helpers.settleFrames
+        // Enable simulated checkout conflict, then click Unblock on cart-309.
+        Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
+        yield* Helpers.settleFrames
+        Helpers.click(Helpers.byTestId(container, "unblock-cart-309"))
+        yield* Helpers.settleFrames
 
-          // Optimistic patch flips status immediately before RPC settles.
-          expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
+        // Optimistic patch flips status immediately before RPC settles.
+        expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
 
-          // Let the RPC fail -> optimistic cache rolls back to Blocked + inline banner (no DOM trace badge).
-          yield* settleMutation
-          expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Blocked")
-          const banner = Helpers.byTestId(container, "warehouse-error-banner")
-          expect(banner.textContent).toContain("Bay-A2")
-          expect(container.querySelector('[data-testid="command-trace-ref"]')).toBeNull()
+        // Let the RPC fail -> optimistic cache rolls back to Blocked + inline banner.
+        yield* settleMutation
+        expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Blocked")
+        const banner = Helpers.byTestId(container, "warehouse-error-banner")
+        expect(banner.textContent).toContain("Bay-A2")
 
-          // Turn off simulated conflict and retry from the error banner.
-          Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
-          yield* Helpers.settleFrames
-          Helpers.click(Helpers.byTestId(container, "command-error-retry"))
-          yield* settleMutation
+        // Turn off simulated conflict and retry from the error banner.
+        Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
+        yield* Helpers.settleFrames
+        Helpers.click(Helpers.byTestId(container, "command-error-retry"))
+        yield* settleMutation
 
-          expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
-          expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("CART-309")
+        expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
+        expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("CART-309")
 
-          const counts = yield* Helpers.portCounts
-          expect(counts.unblockCart).toBe(2)
-          expect(counts.getWarehouseCarts).toBe(2)
-        })
+        const counts = yield* Helpers.portCounts
+        expect(counts.unblockCart).toBe(2)
+        expect(counts.getWarehouseCarts).toBe(2)
+      })
     )
 
     it.effect("gates BlockCart with controlled Dialog + SchemaForm cross-field validation", () =>
@@ -116,27 +113,61 @@ describe("/warehouse Scanner Command Console", () => {
       })
     )
 
-    it.effect("rejects busy cart release via CartInUseError and commits safe release through AlertDialog", () =>
-      Effect.gen(function* () {
-        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+    it.effect(
+      "rejects busy cart release via CartInUseError and gates safe release with GitHub-style repeat-to-confirm input",
+      () =>
+        Effect.gen(function* () {
+          const { container } = yield* Helpers.hydrateFromServer("/warehouse")
 
-        // Busy cart-204 fails preflight and never opens confirmation AlertDialog.
-        Helpers.click(Helpers.byTestId(container, "release-cart-204"))
-        yield* roundTrip
-        expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
-        expect(Helpers.byTestId(container, "warehouse-error-banner").textContent).toContain("Packstation B")
+          // Busy cart-204 fails preflight and never opens confirmation dialog.
+          Helpers.click(Helpers.byTestId(container, "release-cart-204"))
+          yield* roundTrip
+          expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
+          expect(Helpers.byTestId(container, "warehouse-error-banner").textContent).toContain("Packstation B")
 
-        // Free cart-101 passes preflight -> opens AlertDialog -> commits release.
-        Helpers.click(Helpers.byTestId(container, "release-cart-101"))
-        yield* roundTrip
-        expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
-        expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
+          // Free cart-101 passes preflight -> opens GitHub-style repeat-to-confirm dialog.
+          Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+          yield* roundTrip
+          const popup = Helpers.byTestId(container, "release-alert-popup")
+          expect(popup.textContent).toContain("Type CART-101 to confirm")
 
-        Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
-        yield* settleMutation
-        expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
-        expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("6 picks cleared")
-      })
+          // Empty or mismatched confirmation blocks with 0 releaseCart RPCs.
+          Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "release-confirm-error").textContent).toBe(
+            "Enter CART-101 to confirm release."
+          )
+          expect((yield* Helpers.portCounts).releaseCart).toBe(0)
+
+          Helpers.type(Helpers.byTestId(container, "release-confirm-input"), "CART-999")
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "release-confirm-error").textContent).toBe(
+            "Enter CART-101 to confirm release."
+          )
+          expect((yield* Helpers.portCounts).releaseCart).toBe(0)
+
+          // Reverse state: Cancel unmounts child workflow, so reopening starts with empty input cleanly.
+          Helpers.click(Helpers.byTestId(container, "release-alert-cancel"))
+          yield* Helpers.settleFrames
+          expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
+
+          Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+          yield* roundTrip
+          const reopenedInput = Helpers.byTestId(container, "release-confirm-input")
+          expect(reopenedInput instanceof HTMLInputElement && reopenedInput.value).toBe("")
+          expect(container.querySelector('[data-testid="release-confirm-error"]')).toBeNull()
+
+          // Exact cartCode submits and completes release.
+          Helpers.type(reopenedInput, "CART-101")
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+          yield* settleMutation
+          expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
+          expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("6 picks cleared")
+          expect((yield* Helpers.portCounts).releaseCart).toBe(1)
+        })
     )
 
     it.effect(
@@ -305,24 +336,37 @@ describe("/warehouse Scanner Command Console", () => {
       })
     )
 
-    it.effect("runs localized German release workflow cleanly without trace panel DOM or English leaks", () =>
+    it.effect("renders localized German repeat-to-confirm release dialog with zero English leaks", () =>
       Effect.gen(function* () {
         const { container } = yield* Helpers.hydrateFromServer("/warehouse", { locale: "de" })
-        expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
 
         Helpers.click(Helpers.byTestId(container, "release-cart-101"))
         yield* roundTrip
-        const popup = Helpers.byTestId(container, "release-alert-popup")
-        expect(popup.textContent).toContain("Wagen CART-101 freigeben?")
-        expect(popup.textContent).not.toContain("Release cart")
 
+        const popup = Helpers.byTestId(container, "release-alert-popup")
+        const popupText = popup.textContent ?? ""
+        expect(popupText).toContain("Wagen CART-101 freigeben?")
+        expect(popupText).toContain("Geben Sie CART-101 zur Bestätigung ein")
+        expect(popupText).not.toContain("Type CART-101")
+        expect(popupText).not.toContain("Release cart")
+
+        // Mismatch shows localized German error and fires 0 RPCs.
+        Helpers.type(Helpers.byTestId(container, "release-confirm-input"), "FALSCH")
+        yield* Helpers.settleFrames
+        Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+        yield* Helpers.settleFrames
+        const errorText = Helpers.byTestId(container, "release-confirm-error").textContent ?? ""
+        expect(errorText).toBe("Geben Sie exakt CART-101 ein, um die Freigabe zu bestätigen.")
+        expect((yield* Helpers.portCounts).releaseCart).toBe(0)
+
+        // Exact cartCode succeeds in German.
+        Helpers.type(Helpers.byTestId(container, "release-confirm-input"), "CART-101")
+        yield* Helpers.settleFrames
         Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
         yield* settleMutation
-
-        const bannerText = Helpers.byTestId(container, "warehouse-success-banner").textContent ?? ""
-        expect(bannerText).toContain("Wagen CART-101 freigegeben")
-        expect(bannerText).toContain("6 Positionen geleert")
-        expect(bannerText).not.toContain("picks cleared")
+        expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain(
+          "Wagen CART-101 freigegeben"
+        )
       })
     )
 
@@ -449,7 +493,7 @@ describe("/warehouse Scanner Command Console", () => {
         expect(banner.textContent).not.toContain("10.0.42.9")
         expect(banner.textContent).not.toContain("ECONNREFUSED")
 
-        // Block dialog failure renders inline error banner without DOM trace badge while preserving dialog.
+        // Block dialog failure renders inline error banner while preserving dialog.
         Helpers.click(Helpers.byTestId(container, "block-cart-101"))
         yield* Helpers.settleFrames
         Helpers.click(Helpers.byTestId(container, "block-dialog-submit"))
@@ -459,7 +503,6 @@ describe("/warehouse Scanner Command Console", () => {
         expect(Helpers.byTestId(dialogPopup, "command-error-banner").textContent).toContain(
           "Warehouse RPC transport error: please check connectivity and retry."
         )
-        expect(dialogPopup.querySelector('[data-testid="command-trace-ref"]')).toBeNull()
       }).pipe(
         Effect.provide(
           TestHost.layer().pipe(

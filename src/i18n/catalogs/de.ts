@@ -203,9 +203,9 @@ export const catalog: MessageCatalog = {
   "warehouse.pageTitle": "Lagerkonsole",
   "warehouse.heading": "Lager-Command-Konsole",
   "warehouse.subtitle":
-    "MVU-Command-Workflows nach Vorbild von macs-holding/scanner: atomare Vorprüfungs- & Ausführungs-Commands, AlertDialog-/Dialog-Abfragen ohne versteckte Seiteneffekte, automatisches Laufzeit-Tracing, Streaming-Fortschritt und optionale Toasts.",
+    "MVU-Command-Workflows nach Vorbild von macs-holding/scanner: gekapselte Bestätigungs-Workflows für Dialog-Entwürfe und privates Command.withParentSpan-Tracing, optimistische Cache-Updates, Streaming-Fortschritt und optionale Toasts.",
   "warehouse.patternSummary":
-    "Das Model steuert Bestätigungen & Entwürfe · Commands kapseln RPC & Invalidierung · Die Laufzeit zeichnet jeden Aufruf automatisch ohne Span-Zustand auf",
+    "Kind-Workflows kapseln Vorprüfung, Eingabeprüfung & privaten SpanContext · Elternkomponente empfängt nur Fachereignisse · Kein Trace-Code im Seitenstatus",
   "warehouse.simSessionExpired": "Abgelaufene Sitzung simulieren",
   "warehouse.simCheckoutConflict": "Checkout-Konflikt simulieren",
   "warehouse.optInToasts": "Zusätzlich Toast-Benachrichtigungen anzeigen",
@@ -239,7 +239,9 @@ export const catalog: MessageCatalog = {
   "warehouse.fields.note.desc": "Bei Schaden oder Sonstigem Pflicht; bleibt bei Fehlern erhalten.",
   "warehouse.releaseAlertTitle": "Wagen {cartCode} freigeben?",
   "warehouse.releaseAlertDescription":
-    "Durch die Freigabe kehrt der Wagen in den Pool zurück und die Zuweisung wird aufgehoben. Dieser Schritt ist endgültig.",
+    "Durch die Freigabe von {cartCode} {pickCount, plural, one {wird # Position} other {werden # Positionen}} geleert und der Wagen kehrt in den Pool zurück. Dieser Schritt ist endgültig.",
+  "warehouse.releaseConfirmLabel": "Geben Sie {cartCode} zur Bestätigung ein",
+  "warehouse.releaseConfirmError": "Geben Sie exakt {cartCode} ein, um die Freigabe zu bestätigen.",
   "warehouse.releaseConfirm": "Wagen freigeben",
   "warehouse.dispatchTitleClean": "Versand für {cartCode} starten?",
   "warehouse.dispatchTitleWarn": "Versand mit Warnungen bestätigen ({cartCode})",
