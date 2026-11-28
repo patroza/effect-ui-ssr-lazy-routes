@@ -10,6 +10,7 @@ import * as BookmarkProduct from "../../product/commands/BookmarkProduct.ts"
 import * as Product from "../../product/domain/Product.ts"
 import * as GetProduct from "../../product/queries/GetProduct.ts"
 import * as Routes from "../../routes.ts"
+import * as DialogUi from "../../ui/dialog.ts"
 
 /** Marker proving which chunk this page lands in (see scripts/verify-bundles.ts). */
 const PRODUCT_DETAIL_PAGE_CHUNK = "SENTINEL:product-detail-page"
@@ -200,41 +201,37 @@ const ProductDetailPageNoDeps = Html.component({
                       .attr("data-testid", "inquiry-trigger")
                       .children(t("productDetail.inquiryTrigger")),
                     dialog.portal(h.dialog)?.children(
-                      dialog.backdrop(h.div.class(Design.ui.dialogBackdrop)),
-                      dialog.viewport(h.div.class(Design.ui.dialogViewport)).children(
-                        dialog
-                          .popup(h.div.class(Design.ui.dialogPopup))
+                      DialogUi.DialogBackdrop(h, dialog),
+                      DialogUi.DialogViewport(h, dialog).children(
+                        DialogUi.DialogPopup(h, dialog)
                           .attr("data-testid", "inquiry-popup")
                           .children(
-                            h.div.class(Design.ui.stack).children(
+                            DialogUi.DialogCloseIcon(h, dialog),
+                            DialogUi.DialogHeader(h).children(
+                              DialogUi.DialogTitle(h, dialog).children(
+                                t("productDetail.inquiryTitle", { name: product.name })
+                              ),
+                              DialogUi.DialogDescription(h, dialog).children(t("productDetail.inquiryDescription"))
+                            ),
+                            Input(h, {
+                              props: { value: model.question },
+                              onUpdate: ({ value }) => ProductDetailPageMessage.UpdatedQuestion({ value })
+                            })
+                              .class(Design.ui.input)
+                              .attrs({
+                                placeholder: t("productDetail.inquiryPlaceholder"),
+                                "aria-label": t("productDetail.inquiryPlaceholder"),
+                                "data-testid": "inquiry-input"
+                              }),
+                            DialogUi.DialogFooter(h).children(
                               dialog
-                                .title(h.h2.class("text-lg font-semibold"))
-                                .children(t("productDetail.inquiryTitle", { name: product.name })),
-                              dialog
-                                .description(h.p.class(Design.ui.muted))
-                                .children(t("productDetail.inquiryDescription")),
-                              Input(h, {
-                                props: { value: model.question },
-                                onUpdate: ({ value }) => ProductDetailPageMessage.UpdatedQuestion({ value })
-                              })
-                                .class(Design.ui.input)
-                                .attrs({
-                                  placeholder: t("productDetail.inquiryPlaceholder"),
-                                  "aria-label": t("productDetail.inquiryPlaceholder"),
-                                  "data-testid": "inquiry-input"
-                                }),
-                              h.div
-                                .class(`${Design.ui.row} justify-end`)
-                                .children(
-                                  dialog
-                                    .close(h.button.class(Design.ui.button))
-                                    .attr("data-testid", "inquiry-close")
-                                    .children(t("common.cancel")),
-                                  Button(h, { onPress: ProductDetailPageMessage.ClickedSendQuestion() })
-                                    .class(Design.ui.button)
-                                    .attr("data-testid", "inquiry-send")
-                                    .children(t("productDetail.inquirySend"))
-                                )
+                                .close(h.button.class(Design.ui.button))
+                                .attr("data-testid", "inquiry-close")
+                                .children(t("common.cancel")),
+                              Button(h, { onPress: ProductDetailPageMessage.ClickedSendQuestion() })
+                                .class(Design.ui.button)
+                                .attr("data-testid", "inquiry-send")
+                                .children(t("productDetail.inquirySend"))
                             )
                           )
                       )
