@@ -152,8 +152,9 @@ const modalDialog = <M>(
       })
   })
 
-export const renderWarehouseDialogs = (
-  h: Html.H<WarehouseState.WarehouseMsg>,
+export const renderWarehouseDialogs = <M>(
+  h: Html.H<M>,
+  lift: (msg: WarehouseState.WarehouseMsg) => M,
   model: WarehouseState.WarehouseModel,
   blockForm: Warehouse.BlockCartSchemaFormController,
   blockDerived:
@@ -171,7 +172,7 @@ export const renderWarehouseDialogs = (
     modalDialog(h, {
       key: "block-cart-dialog",
       open: blockDialogModel !== null && sessionPromptModel === null,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseBlockDialog(),
+      onClose: () => lift(WarehouseState.WarehouseMessage.RequestedCloseBlockDialog()),
       popupTestId: "block-dialog-popup",
       titleText:
         blockDialogModel === null ? "" : t("warehouse.blockDialogTitle", { cartCode: blockDialogModel.cartCode }),
@@ -198,7 +199,7 @@ export const renderWarehouseDialogs = (
                     disabled: blockDialogModel.submitting
                   },
                   onEmit: {
-                    Picked: ({ value }) => WarehouseState.WarehouseMessage.ChangedBlockReason({ reason: value })
+                    Picked: ({ value }) => lift(WarehouseState.WarehouseMessage.ChangedBlockReason({ reason: value }))
                   },
                   view: (radioGroup) =>
                     radioGroup
@@ -225,8 +226,8 @@ export const renderWarehouseDialogs = (
                 disabled: blockDialogModel.submitting,
                 testId: "block-note-input",
                 errorTestId: "block-note-error",
-                onUpdate: (note) => WarehouseState.WarehouseMessage.ChangedBlockNote({ note }),
-                onBlur: WarehouseState.WarehouseMessage.BlurredBlockField({ path: "note" })
+                onUpdate: (note) => lift(WarehouseState.WarehouseMessage.ChangedBlockNote({ note })),
+                onBlur: lift(WarehouseState.WarehouseMessage.BlurredBlockField({ path: "note" }))
               })
             ],
       cancelLabel: t("common.cancel"),
@@ -235,13 +236,13 @@ export const renderWarehouseDialogs = (
       submitBusyLabel: t("warehouse.blockSubmitting"),
       submitBusy: blockDialogModel?.submitting,
       submitTestId: "block-dialog-submit",
-      onSubmit: WarehouseState.WarehouseMessage.SubmittedBlockForm()
+      onSubmit: lift(WarehouseState.WarehouseMessage.SubmittedBlockForm())
     }),
 
     confirmAlertDialog(h, {
       key: "release-alert-dialog",
       open: releaseAlertModel !== null && sessionPromptModel === null,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseReleaseAlert(),
+      onClose: () => lift(WarehouseState.WarehouseMessage.RequestedCloseReleaseAlert()),
       popupTestId: "release-alert-popup",
       titleText:
         releaseAlertModel === null
@@ -255,13 +256,13 @@ export const renderWarehouseDialogs = (
       confirmBusy: releaseAlertModel?.submitting,
       confirmVariant: "danger",
       confirmTestId: "release-alert-confirm",
-      onConfirm: WarehouseState.WarehouseMessage.ConfirmedReleaseCart()
+      onConfirm: lift(WarehouseState.WarehouseMessage.ConfirmedReleaseCart())
     }),
 
     confirmAlertDialog(h, {
       key: "dispatch-alert-dialog",
       open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount === 0,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
+      onClose: () => lift(WarehouseState.WarehouseMessage.RequestedCloseDispatchModal()),
       popupTestId: "dispatch-alert-popup",
       titleText:
         dispatchModalModel === null
@@ -279,13 +280,13 @@ export const renderWarehouseDialogs = (
       confirmLabel: t("warehouse.dispatchConfirm"),
       confirmVariant: "primary",
       confirmTestId: "dispatch-confirm",
-      onConfirm: WarehouseState.WarehouseMessage.ConfirmedDispatchCart()
+      onConfirm: lift(WarehouseState.WarehouseMessage.ConfirmedDispatchCart())
     }),
 
     modalDialog(h, {
       key: "dispatch-warn-dialog",
       open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount > 0,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
+      onClose: () => lift(WarehouseState.WarehouseMessage.RequestedCloseDispatchModal()),
       popupTestId: "dispatch-warn-popup",
       titleText:
         dispatchModalModel === null
@@ -309,7 +310,7 @@ export const renderWarehouseDialogs = (
                 .children(t("warehouse.dispatchNoteLabel")),
               Input(h, {
                 props: { value: dispatchModalModel.auditNote },
-                onUpdate: ({ value }) => WarehouseState.WarehouseMessage.ChangedDispatchAuditNote({ note: value })
+                onUpdate: ({ value }) => lift(WarehouseState.WarehouseMessage.ChangedDispatchAuditNote({ note: value }))
               })
                 .class(Design.ui.input)
                 .attrs({
@@ -328,13 +329,13 @@ export const renderWarehouseDialogs = (
       cancelTestId: "dispatch-warn-cancel",
       submitLabel: t("warehouse.dispatchConfirm"),
       submitTestId: "dispatch-warn-confirm",
-      onSubmit: WarehouseState.WarehouseMessage.ConfirmedDispatchCart()
+      onSubmit: lift(WarehouseState.WarehouseMessage.ConfirmedDispatchCart())
     }),
 
     confirmAlertDialog(h, {
       key: "session-expired-alert",
       open: sessionPromptModel !== null,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseSessionPrompt(),
+      onClose: () => lift(WarehouseState.WarehouseMessage.RequestedCloseSessionPrompt()),
       popupTestId: "session-expired-popup",
       titleText: t("warehouse.sessionDialogTitle"),
       descriptionText: t("warehouse.sessionDialogBody"),
@@ -345,7 +346,7 @@ export const renderWarehouseDialogs = (
       confirmBusy: sessionPromptModel?.refreshing,
       confirmVariant: "primary",
       confirmTestId: "session-expired-confirm",
-      onConfirm: WarehouseState.WarehouseMessage.ConfirmedSessionRefresh()
+      onConfirm: lift(WarehouseState.WarehouseMessage.ConfirmedSessionRefresh())
     })
   ]
 }

@@ -1,5 +1,8 @@
+import * as Fs from "node:fs"
+import * as Path from "node:path"
 import { BrowserHost } from "@effect/ui/html"
 import { TestHost } from "@effect/ui/testing"
+import { ToastProvider } from "@effect/ui-kit"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Schema, Tracer } from "effect"
 import { TestClock } from "effect/testing"
@@ -7,7 +10,11 @@ import * as I18n from "../src/i18n/I18n.ts"
 import * as JsonString from "../src/lib/jsonString.ts"
 import * as WarehousePage from "../src/pages/WarehousePage.ts"
 import * as Rpc from "../src/server/rpc.ts"
+import * as WarehouseCommands from "../src/warehouse/commands/WarehouseCommands.ts"
+import * as GetWarehouseCarts from "../src/warehouse/queries/GetWarehouseCarts.ts"
+import * as WarehouseState from "../src/warehouse/WarehouseState.ts"
 import * as CommandFlow from "../src/workflow/CommandFlow.ts"
+import * as TraceFlows from "../src/workflow/TraceFlows.ts"
 import * as Helpers from "./helpers.ts"
 
 const TestIntent = Schema.TaggedStruct("Dispatch", { cartId: Schema.String })
@@ -159,9 +166,9 @@ describe("CommandFlow state machine", () => {
   })
 })
 
-describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () => {
+describe("TraceFlows.withTraceFlows (Option 4 — thin MVU HOC hiding SpanContext)", () => {
   it.effect(
-    "dynamically propagates each execution Command traceId through RPC server spans and invalidated query refetches, while separate user clicks start independent root traces with zero think-time inflation",
+    "unifies Release and streaming Dispatch workflows under ONE traceId across 30s think-time with zero duration inflation and zero SpanLinks",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -179,7 +186,6 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
             yield* Helpers.settleFrames
             expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
 
-            // Simulate 30 seconds of human reading time while AlertDialog is open.
             yield* TestClock.adjust("30 seconds")
 
             Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
@@ -207,13 +213,12 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
 
         const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
 
-        // Select spans strictly by name and chronological occurrence order.
         const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
         const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
         expect(querySpans).toHaveLength(3)
         expect(serverListSpans).toHaveLength(3)
 
-        // Verify Release workflow spans
+        // Verify Release workflow unifies under ONE traceId.
         const preflightRelease = spans.find((s) => s.name === "warehouse/PreflightReleaseCart")
         const executeRelease = spans.find((s) => s.name === "warehouse/ReleaseCart")
         const serverPreflightRelease = spans.find((s) => s.name === "WarehouseStore.preflightReleaseCart")
@@ -239,37 +244,27 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
           return
         }
 
-        // Preflight and confirm clicks each start their own independent root trace.
         expect(parentSpanIdOf(preflightRelease)).toBeUndefined()
-        expect(parentSpanIdOf(executeRelease)).toBeUndefined()
-        expect(executeRelease.traceId).not.toBe(preflightRelease.traceId)
-
-        // Preflight propagates into its own RPC server span.
+        expect(executeRelease.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(executeRelease)).toBe(preflightRelease.spanId)
         expect(serverPreflightRelease.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightRelease, preflightRelease.spanId)).toBe(true)
-
-        // ReleaseCart dynamically propagates ONE traceId + parent chain through its RPC server span AND invalidated query refetch + server listCarts.
-        expect(serverExecuteRelease.traceId).toBe(executeRelease.traceId)
+        expect(serverExecuteRelease.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverExecuteRelease, executeRelease.spanId)).toBe(true)
-        expect(releaseRefetch.traceId).toBe(executeRelease.traceId)
+        expect(releaseRefetch.traceId).toBe(preflightRelease.traceId)
         expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
-        expect(serverReleaseRefetch.traceId).toBe(executeRelease.traceId)
+        expect(serverReleaseRefetch.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverReleaseRefetch, releaseRefetch.spanId)).toBe(true)
 
-        // Zero SpanLinks.
+        // Zero SpanLinks and zero duration inflation across 30s think-time.
         expect(preflightRelease.links).toEqual([])
         expect(executeRelease.links).toEqual([])
         expect(releaseRefetch.links).toEqual([])
+        expect(executeRelease.status.startTime - preflightRelease.status.endTime >= 30_000_000_000n).toBe(true)
+        expect(preflightRelease.status.endTime - preflightRelease.status.startTime < 1_000_000_000n).toBe(true)
+        expect(executeRelease.status.endTime - executeRelease.status.startTime < 1_000_000_000n).toBe(true)
 
-        // Zero duration inflation across the 30-second human think-time pause.
-        const preflightDuration = preflightRelease.status.endTime - preflightRelease.status.startTime
-        const executeDuration = executeRelease.status.endTime - executeRelease.status.startTime
-        const thinkGap = executeRelease.status.startTime - preflightRelease.status.endTime
-        expect(thinkGap >= 30_000_000_000n).toBe(true)
-        expect(preflightDuration < 1_000_000_000n).toBe(true)
-        expect(executeDuration < 1_000_000_000n).toBe(true)
-
-        // Verify Dispatch stream workflow spans
+        // Verify Dispatch stream workflow unifies under ONE traceId (separate from Release).
         const preflightDispatch = spans.find((s) => s.name === "warehouse/PreflightDispatchCart")
         const executeDispatch = spans.find((s) => s.name === "warehouse/DispatchCartBatch")
         const serverPreflightDispatch = spans.find((s) => s.name === "WarehouseStore.preflightDispatchCart")
@@ -294,32 +289,79 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
           return
         }
 
-        // Preflight and confirm clicks start independent root traces.
         expect(parentSpanIdOf(preflightDispatch)).toBeUndefined()
-        expect(parentSpanIdOf(executeDispatch)).toBeUndefined()
-        expect(executeDispatch.traceId).not.toBe(preflightDispatch.traceId)
-
+        expect(preflightDispatch.traceId).not.toBe(preflightRelease.traceId)
+        expect(executeDispatch.traceId).toBe(preflightDispatch.traceId)
+        expect(parentSpanIdOf(executeDispatch)).toBe(preflightDispatch.spanId)
         expect(serverPreflightDispatch.traceId).toBe(preflightDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightDispatch, preflightDispatch.spanId)).toBe(true)
-
-        // Streaming DispatchCartBatch dynamically propagates ONE traceId across all 4 RPC step spans + invalidated refetch + server listCarts.
-        expect(dispatchRefetch.traceId).toBe(executeDispatch.traceId)
+        expect(dispatchRefetch.traceId).toBe(preflightDispatch.traceId)
         expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
-        expect(serverDispatchRefetch.traceId).toBe(executeDispatch.traceId)
+        expect(serverDispatchRefetch.traceId).toBe(preflightDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverDispatchRefetch, dispatchRefetch.spanId)).toBe(true)
         expect(executeDispatch.links).toEqual([])
         for (const stepSpan of serverDispatchSteps) {
-          expect(stepSpan.traceId).toBe(executeDispatch.traceId)
+          expect(stepSpan.traceId).toBe(preflightDispatch.traceId)
           expect(hasAncestorSpan(spansById, stepSpan, executeDispatch.spanId)).toBe(true)
         }
-        const dispatchThinkGap = executeDispatch.status.startTime - preflightDispatch.status.endTime
-        expect(dispatchThinkGap >= 30_000_000_000n).toBe(true)
+        expect(executeDispatch.status.startTime - preflightDispatch.status.endTime >= 30_000_000_000n).toBe(true)
         expect(preflightDispatch.status.endTime - preflightDispatch.status.startTime < 1_000_000_000n).toBe(true)
       })
   )
 
+  it.effect("prunes hidden span on Release Alert cancel so a subsequent Release starts a fresh traceId", () =>
+    Effect.gen(function* () {
+      const { spans, tracer } = makeRecordingTracer()
+      yield* Effect.promise(() => I18n.preloadLocale("en"))
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const container = document.createElement("div")
+          document.body.append(container)
+          yield* BrowserHost.mountEffect(WarehousePage.WarehousePage, { locale: "en" }, container)
+          yield* Helpers.settleFrames
+
+          // First click opens Release Alert, then user cancels.
+          Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
+
+          Helpers.click(Helpers.byTestId(container, "release-alert-cancel"))
+          yield* Helpers.settleFrames
+          expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
+
+          // Second Release click + confirm must start a fresh traceId unrelated to the cancelled preflight.
+          Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
+
+          Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("6 picks cleared")
+
+          container.remove()
+        })
+      ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
+
+      const preflightSpans = spans.filter((s) => s.name === "warehouse/PreflightReleaseCart")
+      const releaseSpan = spans.find((s) => s.name === "warehouse/ReleaseCart")
+      expect(preflightSpans).toHaveLength(2)
+      expect(releaseSpan).toBeDefined()
+
+      const firstPreflight = preflightSpans[0]
+      const secondPreflight = preflightSpans[1]
+      if (firstPreflight === undefined || secondPreflight === undefined || releaseSpan === undefined) return
+
+      expect(parentSpanIdOf(firstPreflight)).toBeUndefined()
+      expect(parentSpanIdOf(secondPreflight)).toBeUndefined()
+      expect(secondPreflight.traceId).not.toBe(firstPreflight.traceId)
+      expect(releaseSpan.traceId).toBe(secondPreflight.traceId)
+      expect(parentSpanIdOf(releaseSpan)).toBe(secondPreflight.spanId)
+    })
+  )
+
   it.effect(
-    "starts independent root traces for failed action, session refresh, and replayed Command with zero think-time inflation and zero SpanLinks",
+    "chains full causal session recovery: Preflight -> Release(failed) -> RefreshSession -> Release(replayed) -> refetch, plus UnblockCart recovery",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -332,12 +374,27 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
             yield* BrowserHost.mountEffect(WarehousePage.WarehousePage, { locale: "en" }, container)
             yield* Helpers.settleFrames
 
+            // 1. Release preflight succeeds, then session expires right before confirm.
+            Helpers.click(Helpers.byTestId(container, "release-cart-101"))
+            yield* Helpers.settleFrames
+            expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
+
             Helpers.click(Helpers.byTestId(container, "sim-session-expired"))
             yield* Helpers.settleFrames
-
-            Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+            Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
             yield* Helpers.settleFrames
-            Helpers.click(Helpers.byTestId(container, "block-dialog-submit"))
+            expect(Helpers.byTestId(container, "session-expired-popup")).not.toBeNull()
+
+            yield* TestClock.adjust("30 seconds")
+
+            Helpers.click(Helpers.byTestId(container, "session-expired-confirm"))
+            yield* Helpers.settleFrames
+            expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("6 picks cleared")
+
+            // 2. UnblockCart session recovery: UnblockCart(failed) -> RefreshSession -> UnblockCart(replayed) -> refetch.
+            Helpers.click(Helpers.byTestId(container, "sim-session-expired"))
+            yield* Helpers.settleFrames
+            Helpers.click(Helpers.byTestId(container, "unblock-cart-309"))
             yield* Helpers.settleFrames
             expect(Helpers.byTestId(container, "session-expired-popup")).not.toBeNull()
 
@@ -345,62 +402,198 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
 
             Helpers.click(Helpers.byTestId(container, "session-expired-confirm"))
             yield* Helpers.settleFrames
-            expect(Helpers.byTestId(container, "cart-status-cart-101").textContent).toBe("Blocked")
+            expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
 
             container.remove()
           })
         ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
 
         const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
-        const blockSpans = spans.filter((s) => s.name === "warehouse/BlockCart")
-        const refreshSpan = spans.find((s) => s.name === "warehouse/RefreshSession")
+
+        // Release causal chain: Preflight -> Release(failed) -> RefreshSession -> Release(replayed) -> GetWarehouseCarts
+        const preflightRelease = spans.find((s) => s.name === "warehouse/PreflightReleaseCart")
+        const releaseSpans = spans.filter((s) => s.name === "warehouse/ReleaseCart")
+        const refreshSpans = spans.filter((s) => s.name === "warehouse/RefreshSession")
+        const unblockSpans = spans.filter((s) => s.name === "warehouse/UnblockCart")
         const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
-        const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
 
-        expect(blockSpans).toHaveLength(2)
-        expect(refreshSpan).toBeDefined()
-        expect(querySpans).toHaveLength(3)
-        expect(serverListSpans).toHaveLength(3)
+        expect(preflightRelease).toBeDefined()
+        expect(releaseSpans).toHaveLength(2)
+        expect(refreshSpans).toHaveLength(2)
+        expect(unblockSpans).toHaveLength(2)
 
-        const firstBlock = blockSpans[0]
-        const replayedBlock = blockSpans[1]
-        const refetchAfterFirstBlock = querySpans[1]
-        const refetchAfterReplayedBlock = querySpans[2]
-        const serverRefetchAfterReplayedBlock = serverListSpans[2]
+        const failedRelease = releaseSpans[0]
+        const replayedRelease = releaseSpans[1]
+        const releaseRefresh = refreshSpans[0]
+        const unblockRefresh = refreshSpans[1]
+        const failedUnblock = unblockSpans[0]
+        const replayedUnblock = unblockSpans[1]
+        const releaseRefetch = querySpans.find((q) => parentSpanIdOf(q) === replayedRelease?.spanId)
+        const unblockRefetch = querySpans.find((q) => parentSpanIdOf(q) === replayedUnblock?.spanId)
+
         if (
-          firstBlock?.status._tag !== "Ended" ||
-          replayedBlock?.status._tag !== "Ended" ||
-          refreshSpan?.status._tag !== "Ended" ||
-          refetchAfterFirstBlock === undefined ||
-          refetchAfterReplayedBlock === undefined ||
-          serverRefetchAfterReplayedBlock === undefined
+          preflightRelease?.status._tag !== "Ended" ||
+          failedRelease?.status._tag !== "Ended" ||
+          releaseRefresh?.status._tag !== "Ended" ||
+          replayedRelease?.status._tag !== "Ended" ||
+          failedUnblock?.status._tag !== "Ended" ||
+          unblockRefresh?.status._tag !== "Ended" ||
+          replayedUnblock?.status._tag !== "Ended" ||
+          releaseRefetch === undefined ||
+          unblockRefetch === undefined
         ) {
           return
         }
 
-        // Each phase starts its own independent root trace with zero manual span plumbing.
-        expect(parentSpanIdOf(firstBlock)).toBeUndefined()
-        expect(parentSpanIdOf(refreshSpan)).toBeUndefined()
-        expect(parentSpanIdOf(replayedBlock)).toBeUndefined()
-        const uniqueTraceIds = new Set([firstBlock.traceId, refreshSpan.traceId, replayedBlock.traceId])
-        expect(uniqueTraceIds.size).toBe(3)
+        // Exact causal parent chain for Release recovery under ONE traceId.
+        expect(parentSpanIdOf(preflightRelease)).toBeUndefined()
+        expect(failedRelease.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(failedRelease)).toBe(preflightRelease.spanId)
+        expect(releaseRefresh.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(releaseRefresh)).toBe(failedRelease.spanId)
+        expect(replayedRelease.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(replayedRelease)).toBe(releaseRefresh.spanId)
+        expect(releaseRefetch.traceId).toBe(preflightRelease.traceId)
+        expect(hasAncestorSpan(spansById, releaseRefetch, preflightRelease.spanId)).toBe(true)
 
-        // Each BlockCart run dynamically parents its own invalidated GetWarehouseCarts refetch + server listCarts.
-        expect(refetchAfterFirstBlock.traceId).toBe(firstBlock.traceId)
-        expect(parentSpanIdOf(refetchAfterFirstBlock)).toBe(firstBlock.spanId)
-        expect(refetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
-        expect(parentSpanIdOf(refetchAfterReplayedBlock)).toBe(replayedBlock.spanId)
-        expect(serverRefetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
-        expect(hasAncestorSpan(spansById, serverRefetchAfterReplayedBlock, refetchAfterReplayedBlock.spanId)).toBe(true)
+        expect(releaseRefresh.status.startTime - failedRelease.status.endTime >= 30_000_000_000n).toBe(true)
+        expect(failedRelease.status.endTime - failedRelease.status.startTime < 1_000_000_000n).toBe(true)
+        expect(releaseRefresh.status.endTime - releaseRefresh.status.startTime < 1_000_000_000n).toBe(true)
+        expect(replayedRelease.status.endTime - replayedRelease.status.startTime < 1_000_000_000n).toBe(true)
 
-        // Zero think-time inflation and zero SpanLinks.
-        expect(refreshSpan.status.startTime - firstBlock.status.endTime >= 15_000_000_000n).toBe(true)
-        expect(firstBlock.status.endTime - firstBlock.status.startTime < 1_000_000_000n).toBe(true)
-        expect(refreshSpan.status.endTime - refreshSpan.status.startTime < 1_000_000_000n).toBe(true)
-        expect(replayedBlock.status.endTime - replayedBlock.status.startTime < 1_000_000_000n).toBe(true)
-        expect(firstBlock.links).toEqual([])
-        expect(refreshSpan.links).toEqual([])
-        expect(replayedBlock.links).toEqual([])
+        // Exact causal parent chain for UnblockCart recovery under its own ONE traceId.
+        expect(parentSpanIdOf(failedUnblock)).toBeUndefined()
+        expect(failedUnblock.traceId).not.toBe(preflightRelease.traceId)
+        expect(unblockRefresh.traceId).toBe(failedUnblock.traceId)
+        expect(parentSpanIdOf(unblockRefresh)).toBe(failedUnblock.spanId)
+        expect(replayedUnblock.traceId).toBe(failedUnblock.traceId)
+        expect(parentSpanIdOf(replayedUnblock)).toBe(unblockRefresh.spanId)
+        expect(unblockRefetch.traceId).toBe(failedUnblock.traceId)
+        expect(hasAncestorSpan(spansById, unblockRefetch, failedUnblock.spanId)).toBe(true)
+        expect(unblockRefresh.status.startTime - failedUnblock.status.endTime >= 15_000_000_000n).toBe(true)
       })
   )
+
+  it.effect("starts a fresh root traceId on ClickedRetryLastError after a non-session failure", () =>
+    Effect.gen(function* () {
+      const { spans, tracer } = makeRecordingTracer()
+      yield* Effect.promise(() => I18n.preloadLocale("en"))
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const container = document.createElement("div")
+          document.body.append(container)
+          yield* BrowserHost.mountEffect(WarehousePage.WarehousePage, { locale: "en" }, container)
+          yield* Helpers.settleFrames
+
+          // Trigger a non-session failure (checkout conflict) on UnblockCart.
+          Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "unblock-cart-309"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "warehouse-error-banner")).not.toBeNull()
+
+          // Disable conflict and click Retry -> must start a fresh root traceId.
+          Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "command-error-retry"))
+          yield* Helpers.settleFrames
+          expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
+
+          container.remove()
+        })
+      ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
+
+      const unblockSpans = spans.filter((s) => s.name === "warehouse/UnblockCart")
+      expect(unblockSpans).toHaveLength(2)
+      const firstUnblock = unblockSpans[0]
+      const retriedUnblock = unblockSpans[1]
+      if (firstUnblock === undefined || retriedUnblock === undefined) return
+
+      expect(parentSpanIdOf(firstUnblock)).toBeUndefined()
+      expect(parentSpanIdOf(retriedUnblock)).toBeUndefined()
+      expect(retriedUnblock.traceId).not.toBe(firstUnblock.traceId)
+    })
+  )
+
+  it("resets hidden spans to {} on restore while delegating to spec.restore", () => {
+    const Wrapped = TraceFlows.withTraceFlows({
+      spec: WarehouseState.WarehouseConsoleSpec,
+      init: WarehouseState.initWarehouseModel,
+      update: WarehouseState.updateWarehouseModel,
+      reads: {
+        i18n: I18n.I18nProvider,
+        toastProvider: { owner: ToastProvider, optional: true }
+      },
+      queries: {
+        carts: { query: GetWarehouseCarts.GetWarehouseCarts, args: () => ({}) }
+      },
+      sends: [ToastProvider],
+      flows: [
+        {
+          key: "release",
+          captureOn: (msg) => msg._tag === "SucceededPreflightRelease",
+          continueCommands: [WarehouseCommands.ReleaseCart],
+          isActive: (m) => m.releaseAlert !== null
+        }
+      ],
+      view: (h) => h.text("")
+    })
+
+    const restore = Wrapped.definition.restore
+    expect(typeof restore).toBe("function")
+    if (typeof restore !== "function") return
+
+    const initial = Wrapped.init({}).model.state
+    const dirtyState: WarehouseState.WarehouseModel = {
+      ...initial,
+      preparing: { cartId: "cart-101", action: "release" },
+      releaseAlert: {
+        preflight: {
+          cartId: "cart-101",
+          cartCode: "CART-101",
+          pickCount: 6
+        },
+        submitting: true
+      }
+    }
+
+    const restored = restore(
+      {
+        state: dirtyState,
+        spans: {
+          release: {
+            traceId: "11111111111111111111111111111111",
+            spanId: "2222222222222222",
+            sampled: true
+          }
+        }
+      },
+      {}
+    )
+
+    expect(restored).toEqual({
+      state: {
+        ...dirtyState,
+        preparing: null,
+        releaseAlert: {
+          ...dirtyState.releaseAlert,
+          submitting: false
+        }
+      },
+      spans: {}
+    })
+  })
+
+  it("keeps WarehouseState.ts and WarehouseDialogs.ts 100% free of SpanContext, withParentSpan, and TraceFlows", () => {
+    const forbidden = ["SpanContext", "withParentSpan", "TraceFlows"] as const
+    const files = ["src/warehouse/WarehouseState.ts", "src/warehouse/components/WarehouseDialogs.ts"] as const
+
+    for (const relPath of files) {
+      const source = Fs.readFileSync(Path.resolve(process.cwd(), relPath), "utf8")
+      for (const token of forbidden) {
+        expect(source).not.toContain(token)
+      }
+    }
+  })
 })
