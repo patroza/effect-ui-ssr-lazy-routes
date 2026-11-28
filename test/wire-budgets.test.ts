@@ -31,7 +31,7 @@ const encodeSystemStatus = Schema.encodeEffect(RpcSerialization.json.codecFor(St
 const encodeOrderSubmission = Schema.encodeEffect(RpcSerialization.json.codecFor(Order.OrderSubmission))
 const encodeOrderReceipt = Schema.encodeEffect(RpcSerialization.json.codecFor(Order.OrderReceipt))
 const encodeWarehouseCarts = Schema.encodeEffect(RpcSerialization.json.codecFor(Schema.Array(Warehouse.WarehouseCart)))
-const encodeWarehouseFailure = Schema.encodeEffect(RpcSerialization.json.codecFor(Warehouse.WarehouseCommandFailure))
+const encodeWarehouseFailure = Schema.encodeEffect(RpcSerialization.json.codecFor(Warehouse.WarehouseDomainError))
 
 const sampleProduct: Product.Product = {
   id: "42",
@@ -206,12 +206,7 @@ describe("RPC encoded wire-byte budgets & SSR #state payload budgets", () => {
             cause: [
               {
                 _tag: "Fail",
-                error: yield* encodeWarehouseFailure(
-                  new Warehouse.WarehouseCommandFailure({
-                    error: new Warehouse.WarehouseTransportError({ reason: "unavailable" }),
-                    failureSpan: null
-                  })
-                )
+                error: yield* encodeWarehouseFailure(new Warehouse.WarehouseTransportError({ reason: "unavailable" }))
               }
             ]
           }

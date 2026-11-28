@@ -1,5 +1,5 @@
+import { Command } from "@effect/ui"
 import { Schema } from "effect"
-import * as CommandTrace from "./CommandTrace.ts"
 
 /** Schema-serializable step progress snapshot carried in `Running` flow state. */
 export const ProgressSnapshot = Schema.Struct({
@@ -12,7 +12,7 @@ export type ProgressSnapshot = typeof ProgressSnapshot.Type
 /**
  * Explicit MVU state machine union for multi-step Command workflows
  * (`Idle -> Prompting -> Running -> Succeeded | Failed`) preserving drafts,
- * attempt counters, and OTel `SpanPointer` correlation across human pauses.
+ * attempt counters, and OTel `Command.SpanContext` correlation across human pauses.
  */
 export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
   | { readonly _tag: "Idle" }
@@ -20,20 +20,20 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly _tag: "Prompting"
       readonly intent: Intent
       readonly draft: Draft
-      readonly originSpan: CommandTrace.SpanPointer | null
+      readonly originSpan: Command.SpanContext | null
     }
   | {
       readonly _tag: "Running"
       readonly intent: Intent
       readonly attempt: number
-      readonly originSpan: CommandTrace.SpanPointer | null
+      readonly originSpan: Command.SpanContext | null
       readonly progress: Prog | null
     }
   | {
       readonly _tag: "Succeeded"
       readonly intent: Intent
       readonly result: Res
-      readonly span: CommandTrace.SpanPointer | null
+      readonly span: Command.SpanContext | null
     }
   | {
       readonly _tag: "Failed"
@@ -41,8 +41,8 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly draft: Draft | null
       readonly error: Err
       readonly attempt: number
-      readonly originSpan: CommandTrace.SpanPointer | null
-      readonly failureSpan: CommandTrace.SpanPointer | null
+      readonly originSpan: Command.SpanContext | null
+      readonly failureSpan: Command.SpanContext | null
     }
 
 const previousAttempt = <Intent, Draft, Prog, Res, Err>(
@@ -90,32 +90,32 @@ export const makeCommandFlow = <
     Schema.TaggedStruct("Prompting", {
       intent: options.intent,
       draft: options.draft,
-      originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+      originSpan: Schema.NullOr(Command.SpanContext)
     }),
     Schema.TaggedStruct("Running", {
       intent: options.intent,
       attempt: Schema.Finite,
-      originSpan: Schema.NullOr(CommandTrace.SpanPointer),
+      originSpan: Schema.NullOr(Command.SpanContext),
       progress: Schema.NullOr(options.progress)
     }),
     Schema.TaggedStruct("Succeeded", {
       intent: options.intent,
       result: options.result,
-      span: Schema.NullOr(CommandTrace.SpanPointer)
+      span: Schema.NullOr(Command.SpanContext)
     }),
     Schema.TaggedStruct("Failed", {
       intent: options.intent,
       draft: Schema.NullOr(options.draft),
       error: options.error,
       attempt: Schema.Finite,
-      originSpan: Schema.NullOr(CommandTrace.SpanPointer),
-      failureSpan: Schema.NullOr(CommandTrace.SpanPointer)
+      originSpan: Schema.NullOr(Command.SpanContext),
+      failureSpan: Schema.NullOr(Command.SpanContext)
     })
   ])
 
   const idle: Flow = { _tag: "Idle" }
 
-  const openPrompt = (intent: Intent, draft: Draft, originSpan: CommandTrace.SpanPointer | null = null): Flow => ({
+  const openPrompt = (intent: Intent, draft: Draft, originSpan: Command.SpanContext | null = null): Flow => ({
     _tag: "Prompting",
     intent,
     draft,
@@ -130,7 +130,7 @@ export const makeCommandFlow = <
   const start = (
     flow: Flow,
     intent: Intent,
-    originSpan: CommandTrace.SpanPointer | null = null,
+    originSpan: Command.SpanContext | null = null,
     initialProgress: Prog | null = null
   ): Flow => ({
     _tag: "Running",
@@ -153,7 +153,7 @@ export const makeCommandFlow = <
 
   const progressed = (flow: Flow, progress: Prog): Flow => (flow._tag === "Running" ? { ...flow, progress } : flow)
 
-  const succeeded = (flow: Flow, intent: Intent, result: Res, span: CommandTrace.SpanPointer | null = null): Flow => ({
+  const succeeded = (flow: Flow, intent: Intent, result: Res, span: Command.SpanContext | null = null): Flow => ({
     _tag: "Succeeded",
     intent,
     result,
@@ -166,8 +166,8 @@ export const makeCommandFlow = <
       readonly intent: Intent
       readonly error: Err
       readonly draft?: Draft | null | undefined
-      readonly originSpan?: CommandTrace.SpanPointer | null | undefined
-      readonly failureSpan?: CommandTrace.SpanPointer | null | undefined
+      readonly originSpan?: Command.SpanContext | null | undefined
+      readonly failureSpan?: Command.SpanContext | null | undefined
     }
   ): Flow => ({
     _tag: "Failed",

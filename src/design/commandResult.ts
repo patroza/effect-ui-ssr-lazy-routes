@@ -1,3 +1,4 @@
+import type { Command } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Button, Progress } from "@effect/ui-kit"
 import * as Design from "./classes.ts"
@@ -40,7 +41,7 @@ export const commandButton = <M>(h: Html.H<M>, options: CommandButtonOptions<M>)
 
 export interface CommandErrorBannerOptions<M> {
   readonly title: string
-  readonly span?: CommandTrace.SpanPointer | null | undefined
+  readonly span?: Command.SpanContext | null | undefined
   readonly traceRefLabel?: ((traceId: string) => string) | undefined
   readonly retryLabel?: string | undefined
   readonly dismissLabel?: string | undefined

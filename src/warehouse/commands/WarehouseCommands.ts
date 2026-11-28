@@ -1,58 +1,26 @@
 import { Command } from "@effect/ui"
 import { Effect, Layer, Schema, Stream } from "effect"
 import { RpcClient, type RpcClientError } from "effect/rpc"
-import * as CommandTrace from "../../workflow/CommandTrace.ts"
 import * as Warehouse from "../domain/Warehouse.ts"
 import * as WarehouseRpcs from "../domain/WarehouseRpcs.ts"
 import * as GetWarehouseCarts from "../queries/GetWarehouseCarts.ts"
 
-const mapFailure = (
-  err: Warehouse.WarehouseDomainError | RpcClientError.RpcClientError,
-  failureSpan: CommandTrace.SpanPointer | null
-): Warehouse.WarehouseCommandFailure =>
-  err._tag === "RpcClientError"
-    ? new Warehouse.WarehouseCommandFailure({
-        error: new Warehouse.WarehouseTransportError({ reason: "unavailable" }),
-        failureSpan
-      })
-    : new Warehouse.WarehouseCommandFailure({
-        error: err,
-        failureSpan
-      })
-
-const wrapWarehouseRpc = <A>(
-  effect: Effect.Effect<A, Warehouse.WarehouseDomainError | RpcClientError.RpcClientError>,
-  originSpan: CommandTrace.SpanPointer | null,
-  relationship: string
-): Effect.Effect<
-  { readonly value: A; readonly span: CommandTrace.SpanPointer | null },
-  Warehouse.WarehouseCommandFailure
-> =>
-  CommandTrace.withOriginSpanLink(
-    originSpan,
-    relationship
-  )(CommandTrace.captureCommandOutcome(effect)).pipe(
-    Effect.map(({ value, originSpan: span }) => ({ value, span })),
-    Effect.catch((err) =>
-      Effect.flatMap(CommandTrace.captureSpanPointer, (failureSpan) => Effect.fail(mapFailure(err, failureSpan)))
-    )
-  )
+const mapWarehouseRpcError = (
+  err: Warehouse.WarehouseDomainError | RpcClientError.RpcClientError
+): Warehouse.WarehouseDomainError =>
+  err._tag === "RpcClientError" ? new Warehouse.WarehouseTransportError({ reason: "unavailable" }) : err
 
 /** Unblocks a cart with an instant optimistic cache patch and `GetWarehouseCarts` invalidation. */
 export class UnblockCart extends Command.Service<UnblockCart>()("warehouse/UnblockCart", {
   args: {
     cartId: Schema.String,
     simulateConflict: Schema.Boolean,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
-  success: Schema.Struct({
-    value: Warehouse.WarehouseCart,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure,
+  success: Warehouse.WarehouseCart,
+  error: Warehouse.WarehouseDomainError,
   optimistic: ({ cartId }) => [
     GetWarehouseCarts.GetWarehouseCarts.patch({}, (carts) =>
       carts.map((cart) =>
@@ -65,12 +33,8 @@ export class UnblockCart extends Command.Service<UnblockCart>()("warehouse/Unblo
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, simulateConflict, simulateExpired, originSpan }) =>
-        wrapWarehouseRpc(
-          client.unblockCart({ cartId, simulateConflict, simulateExpired }),
-          originSpan,
-          "warehouse.unblock"
-        )
+      return ({ cartId, simulateConflict, simulateExpired }) =>
+        client.unblockCart({ cartId, simulateConflict, simulateExpired }).pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
@@ -81,105 +45,83 @@ export class BlockCart extends Command.Service<BlockCart>()("warehouse/BlockCart
     cartId: Schema.String,
     reason: Warehouse.BlockReason,
     note: Schema.String,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
-  success: Schema.Struct({
-    value: Warehouse.WarehouseCart,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure,
+  success: Warehouse.WarehouseCart,
+  error: Warehouse.WarehouseDomainError,
   invalidates: () => [GetWarehouseCarts.GetWarehouseCarts]
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, reason, note, simulateExpired, originSpan }) =>
-        wrapWarehouseRpc(client.blockCart({ cartId, reason, note, simulateExpired }), originSpan, "warehouse.block")
+      return ({ cartId, reason, note, simulateExpired }) =>
+        client.blockCart({ cartId, reason, note, simulateExpired }).pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
 
-/** Checks cart eligibility before opening the Release `AlertDialog`, capturing an OTel `SpanPointer`. */
+/** Checks cart eligibility before opening the Release `AlertDialog`. */
 export class PreflightReleaseCart extends Command.Service<PreflightReleaseCart>()("warehouse/PreflightReleaseCart", {
   args: {
     cartId: Schema.String,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
-  success: Schema.Struct({
-    value: Warehouse.PreflightReleaseResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure
+  success: Warehouse.PreflightReleaseResult,
+  error: Warehouse.WarehouseDomainError
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, simulateExpired, originSpan }) =>
-        wrapWarehouseRpc(
-          client.preflightReleaseCart({ cartId, simulateExpired }),
-          originSpan,
-          "warehouse.release_preflight"
-        )
+      return ({ cartId, simulateExpired }) =>
+        client.preflightReleaseCart({ cartId, simulateExpired }).pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
 
-/** Commits cart release after the user confirms the `AlertDialog`, linked via `SpanLink`. */
+/** Commits cart release after the user confirms the `AlertDialog`, parented via `Command.withParentSpan`. */
 export class ReleaseCart extends Command.Service<ReleaseCart>()("warehouse/ReleaseCart", {
   args: {
     cartId: Schema.String,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
-  success: Schema.Struct({
-    value: Warehouse.ReleaseCartResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure,
+  success: Warehouse.ReleaseCartResult,
+  error: Warehouse.WarehouseDomainError,
   invalidates: () => [GetWarehouseCarts.GetWarehouseCarts]
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, simulateExpired, originSpan }) =>
-        wrapWarehouseRpc(client.releaseCart({ cartId, simulateExpired }), originSpan, "warehouse.release_execute")
+      return ({ cartId, simulateExpired }) =>
+        client.releaseCart({ cartId, simulateExpired }).pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
 
-/** Preflights dispatch warnings and captures an OTel `SpanPointer` before opening `AlertDialog`/`Dialog`. */
+/** Preflights dispatch warnings before opening `AlertDialog`/`Dialog`. */
 export class PreflightDispatchCart extends Command.Service<PreflightDispatchCart>()("warehouse/PreflightDispatchCart", {
   args: {
     cartId: Schema.String,
     simulateConflict: Schema.Boolean,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
-  success: Schema.Struct({
-    value: Warehouse.PreflightDispatchResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure
+  success: Warehouse.PreflightDispatchResult,
+  error: Warehouse.WarehouseDomainError
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, simulateConflict, simulateExpired, originSpan }) =>
-        wrapWarehouseRpc(
-          client.preflightDispatchCart({ cartId, simulateConflict, simulateExpired }),
-          originSpan,
-          "warehouse.dispatch_preflight"
-        )
+      return ({ cartId, simulateConflict, simulateExpired }) =>
+        client
+          .preflightDispatchCart({ cartId, simulateConflict, simulateExpired })
+          .pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }
@@ -193,42 +135,33 @@ const dispatchSteps: ReadonlyArray<{ readonly index: number; readonly step: Ware
 
 /**
  * Multi-step `stream: true` Command executing the 4 dispatch stages over RPC
- * under a single Command span linked to `originSpan`. Supports mid-stream
- * cancellation via `Command.interrupt(DispatchCartBatch, { cartId })`.
+ * under a single Command span parented via `Command.withParentSpan`. Supports
+ * mid-stream cancellation via `Command.interrupt(DispatchCartBatch, { cartId })`.
  */
 export class DispatchCartBatch extends Command.Service<DispatchCartBatch>()("warehouse/DispatchCartBatch", {
   args: {
     cartId: Schema.String,
     auditNote: Schema.String,
-    simulateExpired: Schema.Boolean,
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
+    simulateExpired: Schema.Boolean
   },
   group: ["cartId"],
   mode: "switch",
   stream: true,
-  success: Schema.Struct({
-    value: Warehouse.DispatchStepResult,
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure,
+  success: Warehouse.DispatchStepResult,
+  error: Warehouse.WarehouseDomainError,
   invalidates: () => [GetWarehouseCarts.GetWarehouseCarts]
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ cartId, auditNote, simulateExpired, originSpan }) =>
+      return ({ cartId, auditNote, simulateExpired }) =>
         Stream.fromIterable(dispatchSteps).pipe(
           Stream.mapEffect(({ index, step }) =>
-            wrapWarehouseRpc(
-              Effect.gen(function* () {
-                if (index > 0) yield* Effect.sleep("120 millis")
-                return yield* client.dispatchCartStep({ cartId, step, auditNote, simulateExpired })
-              }),
-              originSpan,
-              "warehouse.dispatch_execute"
-            )
-          ),
-          CommandTrace.withOriginSpanLinkStream(originSpan, "warehouse.dispatch_execute")
+            Effect.gen(function* () {
+              if (index > 0) yield* Effect.sleep("120 millis")
+              return yield* client.dispatchCartStep({ cartId, step, auditNote, simulateExpired })
+            }).pipe(Effect.mapError(mapWarehouseRpcError))
+          )
         )
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
@@ -236,19 +169,14 @@ export class DispatchCartBatch extends Command.Service<DispatchCartBatch>()("war
 
 /** Renews the warehouse operator session before replaying a paused Command. */
 export class RefreshSession extends Command.Service<RefreshSession>()("warehouse/RefreshSession", {
-  args: {
-    originSpan: Schema.NullOr(CommandTrace.SpanPointer)
-  },
-  success: Schema.Struct({
-    value: Schema.Struct({ renewed: Schema.Boolean }),
-    span: Schema.NullOr(CommandTrace.SpanPointer)
-  }),
-  error: Warehouse.WarehouseCommandFailure
+  args: {},
+  success: Schema.Struct({ renewed: Schema.Boolean }),
+  error: Warehouse.WarehouseDomainError
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
-      return ({ originSpan }) => wrapWarehouseRpc(client.refreshSession(), originSpan, "warehouse.session_refresh")
+      return () => client.refreshSession().pipe(Effect.mapError(mapWarehouseRpcError))
     })
   ).pipe(Layer.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
 }

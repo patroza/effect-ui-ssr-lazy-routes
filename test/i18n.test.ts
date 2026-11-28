@@ -94,30 +94,21 @@ describe("i18n catalogs & template formatter", () => {
     const en = I18n.translatorFor("en").t
     const de = I18n.translatorFor("de").t
 
-    const conflictFailure = new Warehouse.WarehouseCommandFailure({
-      error: new Warehouse.ResourceCheckoutConflictError({
-        reason: "spot-has-cart",
-        resourceType: "packing-station",
-        resourceName: "Bay-A2"
-      }),
-      failureSpan: null
+    const conflictFailure = new Warehouse.ResourceCheckoutConflictError({
+      reason: "spot-has-cart",
+      resourceType: "packing-station",
+      resourceName: "Bay-A2"
     })
     expect(Warehouse.describeWarehouseFailure(en, conflictFailure)).toContain("Packing station: Bay-A2")
     expect(Warehouse.describeWarehouseFailure(de, conflictFailure)).toContain("Packstation: Bay-A2")
 
-    const expiredFailure = new Warehouse.WarehouseCommandFailure({
-      error: new Warehouse.SessionExpiredError({ action: "blockCart" }),
-      failureSpan: null
-    })
+    const expiredFailure = new Warehouse.SessionExpiredError({ action: "blockCart" })
     expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("Session expired")
     expect(Warehouse.describeWarehouseFailure(en, expiredFailure)).toContain("blocking the cart")
     expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Sitzung während der Aktion")
     expect(Warehouse.describeWarehouseFailure(de, expiredFailure)).toContain("Wagen sperren")
 
-    const transportFailure = new Warehouse.WarehouseCommandFailure({
-      error: new Warehouse.WarehouseTransportError({ reason: "unavailable" }),
-      failureSpan: null
-    })
+    const transportFailure = new Warehouse.WarehouseTransportError({ reason: "unavailable" })
     const renderedEn = Warehouse.describeWarehouseFailure(en, transportFailure)
     const renderedDe = Warehouse.describeWarehouseFailure(de, transportFailure)
     expect(renderedEn).toContain("Warehouse RPC transport error")

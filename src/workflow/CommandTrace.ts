@@ -1,71 +1,34 @@
-import { Effect, Option, Schema, Stream, Tracer } from "effect"
+import type { Command } from "@effect/ui"
+
+const ZERO_TRACE_ID = "00000000000000000000000000000000"
+const ZERO_SPAN_ID = "0000000000000000"
 
 /**
- * Schema-serializable OTel span coordinates so MVU state and logs can link
- * follow-up Commands across human confirmation pauses without keeping a span
- * open during idle user think-time.
+ * Returns `true` when `span` carries real OTel trace & span identifiers,
+ * rejecting `null`, `undefined`, empty strings, and `@effect/ui`'s all-zero
+ * `noSpan` placeholder emitted outside an active tracer.
  */
-export const SpanPointer = Schema.Struct({
-  traceId: Schema.String,
-  spanId: Schema.String
-})
-export type SpanPointer = typeof SpanPointer.Type
+export const isValidSpan = (span: Command.SpanContext | null | undefined): span is Command.SpanContext =>
+  span !== null &&
+  span !== undefined &&
+  span.traceId.length > 0 &&
+  span.spanId.length > 0 &&
+  span.traceId !== ZERO_TRACE_ID &&
+  span.spanId !== ZERO_SPAN_ID
 
-/** Returns the active Effect span coordinates, or `null` when tracing is absent. */
-export const captureSpanPointer: Effect.Effect<SpanPointer | null> = Effect.option(Effect.currentSpan).pipe(
-  Effect.map(
-    Option.match({
-      onNone: () => null,
-      onSome: (span) => ({ traceId: span.traceId, spanId: span.spanId })
-    })
-  )
-)
-
-/** Runs `effect` and captures the active span coordinates for downstream linking. */
-export const captureCommandOutcome = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
-  const value = yield* effect
-  const originSpan = yield* captureSpanPointer
-  return { value, originSpan }
-})
+/**
+ * Normalizes a `Command.SpanContext` to `null` when absent or `@effect/ui`'s
+ * all-zero `noSpan`, preventing `Ref 00000000` badges or false trace matches.
+ */
+export const normalizeSpan = (span: Command.SpanContext | null | undefined): Command.SpanContext | null =>
+  isValidSpan(span) ? span : null
 
 /** Returns a short reference token suitable for UI error banners. */
-export const shortTraceRef = (span: SpanPointer | null | undefined): string | undefined =>
-  span === null || span === undefined ? undefined : span.traceId.slice(0, 8)
+export const shortTraceRef = (span: Command.SpanContext | null | undefined): string | undefined =>
+  isValidSpan(span) ? span.traceId.slice(0, 8) : undefined
 
-/**
- * Links both the currently running Command root span (if any) AND any child
- * spans opened inside `effect` to an originating `SpanPointer`.
- */
-export const withOriginSpanLink =
-  (origin: SpanPointer | null, relationship: string, extraAttributes?: Readonly<Record<string, unknown>> | undefined) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => {
-    if (origin === null) return effect
-    const external = Tracer.externalSpan({ traceId: origin.traceId, spanId: origin.spanId })
-    const linkAttrs: Record<string, unknown> = {
-      "workflow.relationship": relationship,
-      ...extraAttributes
-    }
-    return Effect.gen(function* () {
-      const current = yield* Effect.option(Effect.currentSpan)
-      if (Option.isSome(current)) {
-        current.value.addLinks([{ span: external, attributes: linkAttrs }])
-        current.value.attribute("workflow.origin_trace_id", origin.traceId)
-        current.value.attribute("workflow.origin_span_id", origin.spanId)
-      }
-      return yield* Effect.linkSpans(effect, external, linkAttrs)
-    })
-  }
-
-/** Stream variant of `withOriginSpanLink` for multi-phase streaming Commands. */
-export const withOriginSpanLinkStream =
-  (origin: SpanPointer | null, relationship: string, extraAttributes?: Readonly<Record<string, unknown>> | undefined) =>
-  <A, E, R>(stream: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
-    origin === null
-      ? stream
-      : Stream.unwrap(
-          withOriginSpanLink(
-            origin,
-            relationship,
-            extraAttributes
-          )(Effect.context<R>()).pipe(Effect.map((ctx) => Stream.provideContext(stream, ctx)))
-        )
+/** Returns `true` when two valid span contexts belong to the same OTel trace. */
+export const sharesTrace = (
+  a: Command.SpanContext | null | undefined,
+  b: Command.SpanContext | null | undefined
+): boolean => isValidSpan(a) && isValidSpan(b) && a.traceId === b.traceId
