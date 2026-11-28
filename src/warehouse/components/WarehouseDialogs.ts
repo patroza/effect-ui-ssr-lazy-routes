@@ -1,6 +1,6 @@
 import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { AlertDialog, type AlertDialogParts, Button, Dialog, Input } from "@effect/ui-kit"
+import { AlertDialog, type AlertDialogParts, Dialog, Input, RadioGroup } from "@effect/ui-kit"
 import * as Design from "../../design/classes.ts"
 import * as CommandResult from "../../design/commandResult.ts"
 import * as FormControls from "../../form/FormControls.ts"
@@ -10,6 +10,12 @@ import * as Warehouse from "../domain/Warehouse.ts"
 import * as WarehouseState from "../WarehouseState.ts"
 
 const blockReasons: ReadonlyArray<Warehouse.BlockReason> = ["maintenance", "damage", "inventory", "other"]
+const blockReasonItems = blockReasons.map((value) => ({ value }))
+
+const isBlockReason = (value: string): value is Warehouse.BlockReason =>
+  value === "maintenance" || value === "damage" || value === "inventory" || value === "other"
+
+const blockReasonRadioClass = `${Design.ui.button} data-[checked]:border-neutral-900 data-[checked]:bg-neutral-900 data-[checked]:text-white dark:data-[checked]:border-neutral-100 dark:data-[checked]:bg-neutral-100 dark:data-[checked]:text-neutral-900`
 
 const renderDialogFrame = <M>(
   h: Html.H<M>,
@@ -186,19 +192,35 @@ export const renderWarehouseDialogs = (
                     traceRefLabel: (traceId) => t("common.traceRef", { traceId })
                   }),
               h.div.class("flex flex-col gap-1.5").children(
-                h.span.class("text-sm font-medium").children(blockForm.labelFor("reason")),
-                h.div.class("flex flex-wrap gap-2").children(
-                  blockReasons.map((reason) =>
-                    Button(h, {
-                      onPress: WarehouseState.WarehouseMessage.ChangedBlockReason({ reason })
-                    })
-                      .key(reason)
-                      .class(Design.ui.button)
-                      .attr("aria-pressed", blockDialogModel.form.values.reason === reason ? "true" : "false")
-                      .attr("data-testid", `block-reason-${reason}`)
-                      .children(Warehouse.blockReasonLabel(t, reason))
-                  )
-                )
+                h.span
+                  .attr("id", "block-reason-label")
+                  .class("text-sm font-medium")
+                  .children(blockForm.labelFor("reason")),
+                RadioGroup(h, {
+                  props: {
+                    value: blockDialogModel.form.values.reason,
+                    items: blockReasonItems,
+                    disabled: blockDialogModel.submitting
+                  },
+                  onEmit: {
+                    Picked: ({ value }) =>
+                      isBlockReason(value)
+                        ? WarehouseState.WarehouseMessage.ChangedBlockReason({ reason: value })
+                        : undefined
+                  },
+                  view: (radioGroup) =>
+                    radioGroup
+                      .root(h.div.class("flex flex-wrap gap-2").attr("aria-labelledby", "block-reason-label"))
+                      .children(
+                        blockReasons.map((reason) =>
+                          radioGroup
+                            .radio({ element: h.button.class(blockReasonRadioClass), value: reason })
+                            .key(reason)
+                            .attr("data-testid", `block-reason-${reason}`)
+                            .children(Warehouse.blockReasonLabel(t, reason))
+                        )
+                      )
+                })
               ),
               FormControls.textField(h, {
                 fieldKey: "block-note-field",

@@ -322,7 +322,7 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
       )
     })
 
-    it.effect("Button + Input on Products: compare toggles in place, typing updates the URL", () =>
+    it.effect("Toggle + Input on Products: compare toggles on and off in place, typing updates the URL", () =>
       Effect.gen(function* () {
         const browser = yield* Helpers.hydrateCapturing("/products", (container) => ({
           input: container.querySelector("input[type=search]"),
@@ -331,10 +331,25 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         const { container, before } = browser
         expect(before.button).not.toBeNull()
         if (before.button === null) return
+
+        expect(before.button.getAttribute("aria-pressed")).toBe("false")
+        expect(before.button.hasAttribute("data-pressed")).toBe(false)
+        expect(before.button.textContent).toBe("Compare")
+
         Helpers.click(before.button)
         yield* Helpers.settleFrames
         expect(before.button.getAttribute("aria-pressed")).toBe("true")
+        expect(before.button.hasAttribute("data-pressed")).toBe(true)
+        expect(before.button.textContent).toBe("Remove from compare")
         expect(Helpers.text(container, '[data-testid="products-compared"]')).toBe("Comparing 1 product(s)")
+
+        // Reverse state: toggle compare back off.
+        Helpers.click(before.button)
+        yield* Helpers.settleFrames
+        expect(before.button.getAttribute("aria-pressed")).toBe("false")
+        expect(before.button.hasAttribute("data-pressed")).toBe(false)
+        expect(before.button.textContent).toBe("Compare")
+        expect(Helpers.text(container, '[data-testid="products-compared"]')).toBe("Comparing 0 product(s)")
 
         const input = Helpers.byTestId(container, "products-search")
         expect(input).toBe(before.input)
@@ -348,6 +363,56 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         expect(container.querySelectorAll("li")).toHaveLength(1)
         expect(container.querySelector("input[type=search]")).toBe(before.input)
       })
+    )
+
+    it.effect(
+      "NavigationLinks on Status: marks active link with aria-current and data-active, moves focus on arrow keys, and renders EN/DE",
+      () =>
+        Effect.gen(function* () {
+          const en = yield* Helpers.hydrateFromServer("/status", { locale: "en" })
+          const navEn = Helpers.byTestId(en.container, "status-scenarios-nav")
+          expect(navEn.tagName).toBe("NAV")
+          expect(navEn.getAttribute("aria-label")).toBe("Status scenarios")
+
+          const okLink = Helpers.byTestId(en.container, "status-scenario-ok")
+          const failSsrLink = Helpers.byTestId(en.container, "status-scenario-fail-ssr")
+          const failRefreshLink = Helpers.byTestId(en.container, "status-scenario-fail-refresh")
+
+          expect(okLink.getAttribute("aria-current")).toBe("page")
+          expect(okLink.hasAttribute("data-active")).toBe(true)
+          expect(failSsrLink.getAttribute("aria-current")).toBeNull()
+          expect(failSsrLink.hasAttribute("data-active")).toBe(false)
+          expect(failRefreshLink.getAttribute("aria-current")).toBeNull()
+          expect(failRefreshLink.hasAttribute("data-active")).toBe(false)
+
+          // ArrowRight moves focus to next link; ArrowLeft moves focus back.
+          expect(okLink instanceof HTMLElement).toBe(true)
+          if (okLink instanceof HTMLElement) okLink.focus()
+          okLink.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
+          yield* Helpers.settleFrames
+          expect(document.activeElement).toBe(failSsrLink)
+
+          failSsrLink.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }))
+          yield* Helpers.settleFrames
+          expect(document.activeElement).toBe(okLink)
+          yield* en.close
+
+          const de = yield* Helpers.hydrateFromServer("/status?mode=fail-ssr", { locale: "de" })
+          const navDe = Helpers.byTestId(de.container, "status-scenarios-nav")
+          expect(navDe.tagName).toBe("NAV")
+          expect(navDe.getAttribute("aria-label")).toBe("Status-Szenarien")
+
+          const deOk = Helpers.byTestId(de.container, "status-scenario-ok")
+          const deFailSsr = Helpers.byTestId(de.container, "status-scenario-fail-ssr")
+          const deFailRefresh = Helpers.byTestId(de.container, "status-scenario-fail-refresh")
+          expect(deFailSsr.textContent).toBe("SSR-Fehler")
+          expect(deFailSsr.getAttribute("aria-current")).toBe("page")
+          expect(deFailSsr.hasAttribute("data-active")).toBe(true)
+          expect(deOk.getAttribute("aria-current")).toBeNull()
+          expect(deOk.hasAttribute("data-active")).toBe(false)
+          expect(deFailRefresh.getAttribute("aria-current")).toBeNull()
+          expect(deFailRefresh.hasAttribute("data-active")).toBe(false)
+        })
     )
   })
 })

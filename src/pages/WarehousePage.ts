@@ -1,6 +1,6 @@
 import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Button, ToastProvider } from "@effect/ui-kit"
+import { Button, ToastProvider, Toggle } from "@effect/ui-kit"
 import { Layer, Schema } from "effect"
 import * as Design from "../design/classes.ts"
 import * as CommandResult from "../design/commandResult.ts"
@@ -44,12 +44,8 @@ const cartStatusLabel = (t: I18n.TranslateFn, status: Warehouse.CartStatus): str
   }
 }
 
-const toggleButtonClass = (active: boolean): string =>
-  `inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition ${
-    active
-      ? "border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-400 dark:bg-sky-950/40 dark:text-sky-200"
-      : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-  }`
+const toggleButtonClass =
+  "inline-flex cursor-pointer items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 data-[pressed]:border-sky-600 data-[pressed]:bg-sky-50 data-[pressed]:text-sky-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:data-[pressed]:border-sky-400 dark:data-[pressed]:bg-sky-950/40 dark:data-[pressed]:text-sky-200"
 
 const renderTracePanel = (
   h: Html.H<WarehouseState.WarehouseMsg>,
@@ -137,19 +133,25 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
           .class(`${Design.ui.card} flex flex-wrap items-center gap-2`)
           .attr("data-testid", "warehouse-controls")
           .children(
-            Button(h, { onPress: WarehouseMessage.ToggledSimSessionExpired() })
-              .class(toggleButtonClass(model.simSessionExpired))
-              .attr("aria-pressed", model.simSessionExpired ? "true" : "false")
+            Toggle(h, {
+              props: { pressed: model.simSessionExpired },
+              onToggle: () => WarehouseMessage.ToggledSimSessionExpired()
+            })
+              .class(toggleButtonClass)
               .attr("data-testid", "sim-session-expired")
               .children(t("warehouse.simSessionExpired")),
-            Button(h, { onPress: WarehouseMessage.ToggledSimCheckoutConflict() })
-              .class(toggleButtonClass(model.simCheckoutConflict))
-              .attr("aria-pressed", model.simCheckoutConflict ? "true" : "false")
+            Toggle(h, {
+              props: { pressed: model.simCheckoutConflict },
+              onToggle: () => WarehouseMessage.ToggledSimCheckoutConflict()
+            })
+              .class(toggleButtonClass)
               .attr("data-testid", "sim-checkout-conflict")
               .children(t("warehouse.simCheckoutConflict")),
-            Button(h, { onPress: WarehouseMessage.ToggledOptInToasts() })
-              .class(toggleButtonClass(model.toastsEnabled))
-              .attr("aria-pressed", model.toastsEnabled ? "true" : "false")
+            Toggle(h, {
+              props: { pressed: model.toastsEnabled },
+              onToggle: () => WarehouseMessage.ToggledOptInToasts()
+            })
+              .class(toggleButtonClass)
               .attr("data-testid", "toggle-opt-in-toasts")
               .children(t("warehouse.optInToasts"))
           ),

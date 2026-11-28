@@ -146,6 +146,5 @@ export const I18nProvider = Html.component({
   }
 }).make({
   init: () => ({}),
-  update: ($) => $.model,
-  parts: (p) => configForLocale(p.props.locale)
+  update: ($) => $.model
 })

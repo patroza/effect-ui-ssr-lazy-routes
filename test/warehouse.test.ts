@@ -367,6 +367,92 @@ describe("/warehouse Scanner Command Console", () => {
         expect(panelText).not.toContain("Execution span")
       })
     )
+
+    it.effect("toggles simulation and opt-in toast controls on and off via ui-kit Toggle", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+        const controlTestIds = ["sim-session-expired", "sim-checkout-conflict", "toggle-opt-in-toasts"] as const
+
+        for (const testId of controlTestIds) {
+          const toggle = Helpers.byTestId(container, testId)
+          expect(toggle.getAttribute("aria-pressed")).toBe("false")
+          expect(toggle.hasAttribute("data-pressed")).toBe(false)
+
+          Helpers.click(toggle)
+          yield* Helpers.settleFrames
+          expect(toggle.getAttribute("aria-pressed")).toBe("true")
+          expect(toggle.hasAttribute("data-pressed")).toBe(true)
+
+          // Reverse state: toggle back off.
+          Helpers.click(toggle)
+          yield* Helpers.settleFrames
+          expect(toggle.getAttribute("aria-pressed")).toBe("false")
+          expect(toggle.hasAttribute("data-pressed")).toBe(false)
+        }
+      })
+    )
+
+    it.effect("manages Block Cart reason selection with ui-kit RadioGroup roving focus and arrow-key navigation", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+
+        Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+        yield* Helpers.settleFrames
+
+        const popup = Helpers.byTestId(container, "block-dialog-popup")
+        const group = popup.querySelector('[role="radiogroup"]')
+        expect(group).not.toBeNull()
+        const labelledBy = group?.getAttribute("aria-labelledby")
+        expect(labelledBy).toBe("block-reason-label")
+        expect(popup.querySelector("#block-reason-label")?.textContent).toBeTruthy()
+        expect(popup.querySelectorAll('[role="radio"]')).toHaveLength(4)
+
+        const maintenance = Helpers.byTestId(popup, "block-reason-maintenance")
+        const damage = Helpers.byTestId(popup, "block-reason-damage")
+
+        expect(maintenance.getAttribute("role")).toBe("radio")
+        expect(maintenance.getAttribute("aria-checked")).toBe("true")
+        expect(maintenance.hasAttribute("data-checked")).toBe(true)
+        expect(maintenance.hasAttribute("data-unchecked")).toBe(false)
+        expect(maintenance.getAttribute("tabindex")).toBe("0")
+
+        expect(damage.getAttribute("role")).toBe("radio")
+        expect(damage.getAttribute("aria-checked")).toBe("false")
+        expect(damage.hasAttribute("data-checked")).toBe(false)
+        expect(damage.hasAttribute("data-unchecked")).toBe(true)
+        expect(damage.getAttribute("tabindex")).toBe("-1")
+
+        // ArrowRight moves focus and selects "damage".
+        expect(maintenance instanceof HTMLElement).toBe(true)
+        if (maintenance instanceof HTMLElement) maintenance.focus()
+        maintenance.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
+        yield* Helpers.settleFrames
+
+        expect(damage.getAttribute("aria-checked")).toBe("true")
+        expect(damage.hasAttribute("data-checked")).toBe(true)
+        expect(damage.hasAttribute("data-unchecked")).toBe(false)
+        expect(damage.getAttribute("tabindex")).toBe("0")
+        expect(maintenance.getAttribute("aria-checked")).toBe("false")
+        expect(maintenance.hasAttribute("data-checked")).toBe(false)
+        expect(maintenance.hasAttribute("data-unchecked")).toBe(true)
+        expect(maintenance.getAttribute("tabindex")).toBe("-1")
+        expect(document.activeElement).toBe(damage)
+
+        // Reverse switch: ArrowLeft moves focus and selects "maintenance" again.
+        damage.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }))
+        yield* Helpers.settleFrames
+
+        expect(maintenance.getAttribute("aria-checked")).toBe("true")
+        expect(maintenance.hasAttribute("data-checked")).toBe(true)
+        expect(maintenance.hasAttribute("data-unchecked")).toBe(false)
+        expect(maintenance.getAttribute("tabindex")).toBe("0")
+        expect(damage.getAttribute("aria-checked")).toBe("false")
+        expect(damage.hasAttribute("data-checked")).toBe(false)
+        expect(damage.hasAttribute("data-unchecked")).toBe(true)
+        expect(damage.getAttribute("tabindex")).toBe("-1")
+        expect(document.activeElement).toBe(maintenance)
+      })
+    )
   })
 
   it.effect(

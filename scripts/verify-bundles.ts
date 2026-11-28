@@ -52,6 +52,7 @@ const owned: ReadonlyArray<Owned> = [
   ["SENTINEL:get-status-query", "GetStatus marker", "Status"],
   ["status/GetStatus", "GetStatus query", "Status"],
   ["getStatus", "StatusRpcs rpc", "Status"],
+  ["data-navigation-item", "ui-kit NavigationLinks", "Status"],
   ["SENTINEL:order-form-page", "OrderForm page", "Order"],
   ["SENTINEL:order-schema", "Order schema", "Order"],
   ["SENTINEL:check-order-code-query", "CheckOrderCode marker", "Order"],
@@ -97,7 +98,9 @@ const pageOnlyFramework: ReadonlyArray<readonly [needle: string, label: string]>
   ["data-scrubbing", "ui-kit NumberField"],
   ["data-parent", "ui-kit Checkbox"],
   ["Button: the element already handles click", "ui-kit Button"],
-  ["Input: the element already handles input", "ui-kit Input"]
+  ["Input: the element already handles input", "ui-kit Input"],
+  ["data-pressed", "ui-kit Toggle"],
+  ["[role=radiogroup]", "ui-kit RadioGroup"]
 ]
 // Imported by exactly the Products and ProductDetail chunks: one shared chunk, never the entry.
 const sharedNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
