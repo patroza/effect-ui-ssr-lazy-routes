@@ -11,6 +11,7 @@ import * as WarehouseDialogs from "../warehouse/components/WarehouseDialogs.ts"
 import * as Warehouse from "../warehouse/domain/Warehouse.ts"
 import * as GetWarehouseCarts from "../warehouse/queries/GetWarehouseCarts.ts"
 import * as WarehouseState from "../warehouse/WarehouseState.ts"
+import * as TraceFlows from "../workflow/TraceFlows.ts"
 
 /** Marker proving the Warehouse route lands in its own lazy chunk (see scripts/verify-bundles.ts). */
 const WAREHOUSE_PAGE_CHUNK = "SENTINEL:warehouse-page"
@@ -46,9 +47,48 @@ const cartStatusLabel = (t: I18n.TranslateFn, status: Warehouse.CartStatus): str
 const toggleButtonClass =
   "inline-flex cursor-pointer items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 data-[pressed]:border-sky-600 data-[pressed]:bg-sky-50 data-[pressed]:text-sky-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:data-[pressed]:border-sky-400 dark:data-[pressed]:bg-sky-950/40 dark:data-[pressed]:text-sky-200"
 
-const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
+const WarehouseConsoleNoDeps = TraceFlows.withTraceFlows({
+  spec: WarehouseState.WarehouseConsoleSpec,
   init: WarehouseState.initWarehouseModel,
   update: WarehouseState.updateWarehouseModel,
+  reads: {
+    i18n: I18n.I18nProvider,
+    toastProvider: { owner: ToastProvider, optional: true }
+  },
+  queries: {
+    carts: { query: GetWarehouseCarts.GetWarehouseCarts, args: () => ({}) }
+  },
+  sends: [ToastProvider],
+  flows: [
+    {
+      key: "session",
+      captureOn: (msg) =>
+        (msg._tag === "FailedAction" && msg.error._tag === "SessionExpiredError") ||
+        msg._tag === "SucceededSessionRefresh",
+      continueCommands: [
+        WarehouseCommands.RefreshSession,
+        WarehouseCommands.UnblockCart,
+        WarehouseCommands.BlockCart,
+        WarehouseCommands.PreflightReleaseCart,
+        WarehouseCommands.ReleaseCart,
+        WarehouseCommands.PreflightDispatchCart,
+        WarehouseCommands.DispatchCartBatch
+      ],
+      isActive: (m) => m.sessionPrompt !== null
+    },
+    {
+      key: "release",
+      captureOn: (msg) => msg._tag === "SucceededPreflightRelease",
+      continueCommands: [WarehouseCommands.ReleaseCart],
+      isActive: (m) => m.releaseAlert !== null
+    },
+    {
+      key: "dispatch",
+      captureOn: (msg) => msg._tag === "SucceededPreflightDispatch",
+      continueCommands: [WarehouseCommands.DispatchCartBatch],
+      isActive: (m) => m.dispatchModal !== null
+    }
+  ],
   view: (h, model) => {
     const i18n = I18n.translator(h.reads.i18n)
     const { formatCurrency, t } = i18n
@@ -249,7 +289,7 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
                   )
               ),
 
-        ...WarehouseDialogs.renderWarehouseDialogs(h, model, blockForm, blockDerived, i18n)
+        ...WarehouseDialogs.renderWarehouseDialogs(h, (m) => m, model, blockForm, blockDerived, i18n)
       )
   }
 })

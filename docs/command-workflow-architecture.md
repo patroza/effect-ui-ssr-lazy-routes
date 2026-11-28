@@ -18,7 +18,7 @@ This RFC evaluates how to bring the strongest ergonomics of `effect-app/packages
    - **Commands remain atomic per execution phase** (`Preflight` -> user dialog -> `Execute`). Side effects only run inside `Command.Service` bodies after `update` approves the transition.
    - **Scoped `Deferred` bridges** (`SubscriptionRef<Option<Deferred<Answer>>>` + `Effect.acquireUseRelease`, as in Tim Smart's `bunnings-lite` `StoreSearchPrompt`) are reserved strictly for singleton shell drawers outside an inert page, and the prompt Command returns the user's answer to `update` rather than chaining mutations behind the caller's back.
    - **`stream: true` Commands** are reserved strictly for genuine multi-phase backend/runtime progress after user confirmation (such as streaming job steps or `PendingJoin`), rendered via inline `@effect/ui-kit` `Progress` and `CommandResult` panels — with `ToastProvider` strictly opt-in from `update` via `$.send`.
-   - **100% dynamic single-run runtime tracing (zero span state in Model/Messages):** Every `Command.Service` run automatically opens its own root OTel span, propagating one `traceId` and parent chain through downstream `RpcClient` calls, server RPC handlers, and invalidated `Query.Service` refetches. Separate user clicks (e.g., preflight vs confirm, or session refresh vs replay) start independent root traces with zero think-time duration inflation, zero `SpanLink`s, and zero span fields polluting `Model`, `Message`, or app DOM.
+   - **Option 4 — Thin `TraceFlows.withTraceFlows` MVU HOC (implemented on `/warehouse`):** Keeps `WarehouseState.ts` (`Model`, `Message`, `update`) and `WarehouseDialogs.ts` 100% free of `Command.SpanContext` / `Command.withParentSpan` while stitching multi-command workflows (`Preflight -> Confirm -> Execute -> Refetch`, and `Failed(SessionExpired) -> RefreshSession -> Replay -> Refetch`) under a single OTel `traceId` with zero think-time duration inflation, zero `SpanLink`s, and automatic span pruning via declarative `TraceFlowRule`s.
 
 ---
 
@@ -108,38 +108,73 @@ sequenceDiagram
 
 ---
 
-## 3. OTel Tracing: 100% Dynamic Single-Run Runtime Tracing
+## 3. OTel Tracing: Comparing Options 1–4 (`TraceFlows.withTraceFlows`)
 
 ### 3.1 Single-Command Work (Built into `@effect/ui`)
 
 Every `Command.Service` run (both single-shot `"Effect"` and `"Stream"`) opens one root span named after the Command key and provides it as `Tracer.ParentSpan`. All downstream RPC client spans (`RpcClient`), server handlers (via Effect RPC span propagation), and invalidated `Query.Service` refetches automatically appear as children of that Command span.
 
-### 3.2 Zero Span State Across Human Think-Time
+### 3.2 Multi-Command Trace Continuation Across Human Think-Time (Options 1–4)
 
-When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> `AlertDialog` -> `ReleaseCart`, or `SessionExpiredError` -> `RefreshSession` -> replayed Command), **do not** keep a root span open across the dialog and **do not** store span IDs in `Model`, `Message`, or app DOM:
+When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> `AlertDialog` -> `ReleaseCart`, or `SessionExpiredError` -> `RefreshSession` -> replayed Command), never keep a root span open across the dialog. Four design options trade off state cleanliness, workflow unification, and structural invasiveness:
 
-1. **Each user-triggered Command starts a fresh root trace:** `PreflightReleaseCart` closes as soon as preflight finishes. When the operator confirms the dialog 30 seconds later, `ReleaseCart` opens its own clean root trace — zero think-time duration inflation and zero `SpanLink`s.
-2. **Full automatic propagation within each run:** Within a single Command execution (`ReleaseCart`, streaming `DispatchCartBatch`, or a replayed `BlockCart`), `@effect/ui` and Effect RPC dynamically propagate that run's `traceId` and parent span into every RPC server span (`WarehouseStore.*`) and into every invalidated `Query.Service` refetch (`GetWarehouseCarts` -> `WarehouseStore.listCarts`).
-3. **Observability stays in OTel & DevTools:** Keeping `Model` and `Message` 100% span-free preserves minimal serialized `#state`, clean `Command.match` handlers, and deterministic `Story.fromLog` replay without carrying tracing plumbing in application state.
+| Option                                                 | Where `SpanContext` lives                                                  | Multi-command single `traceId`?                                    | Touches `WarehouseState.ts` / dialogs?                        | Tradeoff summary                                                                                                   |
+| :----------------------------------------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------- |
+| **Option 1: Dynamic single-run tracing**               | Nowhere (0 span state)                                                     | No — each click starts a fresh root trace                          | Zero span code                                                | Simplest possible code & smallest bundle; cannot correlate preflight + confirm or session recovery in one trace.   |
+| **Option 2: Explicit `SpanContext` in `Model`/`Msg`**  | Stored directly on dialog/prompt fields in `Model` and `Command.match`     | Yes — `Command.withParentSpan` in `update`                         | Pollutes `WarehouseState.ts` `Model`, `Message`, and `update` | Direct and transparent, but couples every multi-step state machine and message schema to tracing plumbing.         |
+| **Option 3: Encapsulated child workflow component**    | Hidden inside a mounted-on-demand child workflow owning dialogs + commands | Yes — child component owns `SpanContext` + `withParentSpan`        | Extracts dialogs & confirmation flows into a child component  | Strong encapsulation for standalone wizards, but forces dialog/layout refactoring just to hide tracing.            |
+| **Option 4: Thin `TraceFlows.withTraceFlows` MVU HOC** | Outer wrapper `Model: { state, spans }` + `__TraceFlowCaptured` message    | Yes — declarative `TraceFlowRule`s stitch `withParentSpan` + prune | **Zero changes to `WarehouseState.ts`**; dialogs stay pure    | Unifies multi-command traces with zero think-time inflation, automatic pruning on cancel/restore, and no takeover. |
+
+### 3.3 How Option 4 (`src/workflow/TraceFlows.ts`) Works
+
+`TraceFlows.withTraceFlows` wraps an existing `Html.component` spec (`WarehouseConsoleSpec`) without changing its `Model`, `Message`, `update`, or dialog markup:
+
+1. **Hidden inner component:** `spec.make({ init, update, view: (h) => h.text("") })` is built once inside the wrapper so `init` and `update` run with the exact inner types while the outer component's `view` receives live `h.queries` and `h.reads`.
+2. **Capture & attach:** Every emitted non-`Interrupt` Command is piped through `Command.withParentSpan(cmd, parentSpan)` (matching `justCapturedKeys` first, then `flows` in declaration order) and `Command.map(..., (msg, span) => Component.isNoop(msg) ? msg : __TraceFlowCaptured({ inner: msg, span }))`.
+3. **Automatic pruning & safe `restore`:** After each inner `update`, only rules where `rule.isActive(next.model)` holds keep their hidden span — so cancelling a dialog, completing a workflow, or hitting a non-session error automatically cleans up without listing cancel messages. `restore` delegates to `spec.restore` and resets `spans: {}`.
+4. **Zero-cast `sends` forwarding:** Configured `sends` owners (e.g., `[ToastProvider]`) are pre-compiled with `Schema.is(owner.receives)` and forwarded via `step.send(owner, send.message)` so optional `ToastProvider` notifications work identically end-to-end.
 
 ```ts
-// Issuing a follow-up Command with zero span plumbing:
-WarehouseCommands.ReleaseCart.make({ cartId, simulateExpired }).pipe(
-  Command.match({
-    onSuccess: (value) =>
-      WarehouseMessage.SucceededRelease({
-        cartCode: value.cart.code,
-        clearedPicks: value.clearedPicks
-      }),
-    onFailure: (error) =>
-      WarehouseMessage.FailedAction({
-        retry,
-        intent,
-        error,
-        fromBlockDialog: false
-      })
-  })
-)
+// Declarative flow rules attached at the page composition boundary (WarehousePage.ts):
+TraceFlows.withTraceFlows({
+  spec: WarehouseState.WarehouseConsoleSpec,
+  init: WarehouseState.initWarehouseModel,
+  update: WarehouseState.updateWarehouseModel,
+  reads: { i18n: I18n.I18nProvider, toastProvider: { owner: ToastProvider, optional: true } },
+  queries: { carts: { query: GetWarehouseCarts.GetWarehouseCarts, args: () => ({}) } },
+  sends: [ToastProvider],
+  flows: [
+    {
+      key: "session",
+      captureOn: (msg) =>
+        (msg._tag === "FailedAction" && msg.error._tag === "SessionExpiredError") ||
+        msg._tag === "SucceededSessionRefresh",
+      continueCommands: [
+        WarehouseCommands.RefreshSession,
+        WarehouseCommands.UnblockCart,
+        WarehouseCommands.BlockCart,
+        WarehouseCommands.PreflightReleaseCart,
+        WarehouseCommands.ReleaseCart,
+        WarehouseCommands.PreflightDispatchCart,
+        WarehouseCommands.DispatchCartBatch
+      ],
+      isActive: (m) => m.sessionPrompt !== null
+    },
+    {
+      key: "release",
+      captureOn: (msg) => msg._tag === "SucceededPreflightRelease",
+      continueCommands: [WarehouseCommands.ReleaseCart],
+      isActive: (m) => m.releaseAlert !== null
+    },
+    {
+      key: "dispatch",
+      captureOn: (msg) => msg._tag === "SucceededPreflightDispatch",
+      continueCommands: [WarehouseCommands.DispatchCartBatch],
+      isActive: (m) => m.dispatchModal !== null
+    }
+  ],
+  view: (h, model) => /* untouched view */
+})
 ```
 
 ---
