@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawn } from "node:child_process"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Schema } from "effect"
@@ -252,7 +252,30 @@ interface BrowserSession {
   readonly close: () => Promise<void>
 }
 
-const openChromiumSession = async (executablePath: string): Promise<BrowserSession> => {
+const readDevToolsActivePort = (userDataDir: string): string | undefined => {
+  const portFile = join(userDataDir, "DevToolsActivePort")
+  if (!existsSync(portFile)) return undefined
+  try {
+    const firstLine = readFileSync(portFile, "utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0)
+    return firstLine !== undefined && /^\d+$/.test(firstLine) ? firstLine : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const formatStderrSnippet = (stderr: string, maxChars = 1000): string => {
+  const trimmed = stderr.trim()
+  if (trimmed.length === 0) return "(empty)"
+  return trimmed.length <= maxChars ? trimmed : `${trimmed.slice(0, maxChars)}…`
+}
+
+const isStartupTimeoutError = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith("Timed out waiting for ")
+
+const openChromiumSessionOnce = async (executablePath: string): Promise<BrowserSession> => {
   // Keep TMPDIR and --user-data-dir short so Linux Chromium's SingletonSocket stays under the 107-byte sun_path limit.
   const shortTmp = existsSync("/tmp") ? "/tmp" : tmpdir()
   const userDataDir = mkdtempSync(join(shortTmp, "chr-css-"))
@@ -266,6 +289,10 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
       "--disable-dev-shm-usage",
       "--no-first-run",
       "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-sync",
+      "--mute-audio",
       "--remote-debugging-port=0",
       `--user-data-dir=${userDataDir}`,
       "about:blank"
@@ -276,14 +303,18 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
     stderr += chunk.toString("utf8")
   })
 
+  let ws: WebSocket | undefined
   try {
     const debugPort = await Proc.waitFor(async () => {
       if (browser.exitCode !== null) {
-        throw new Error(`Chromium exited early (${browser.exitCode}):\n${stderr}`)
+        throw new Error(`Chromium exited early (${browser.exitCode}):\n${formatStderrSnippet(stderr)}`)
       }
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)
-      if (match?.[1] === undefined) return undefined
-      return new URL(match[1]).port
+      if (match?.[1] !== undefined) {
+        const port = new URL(match[1]).port
+        if (port.length > 0) return port
+      }
+      return readDevToolsActivePort(userDataDir)
     }, "Chromium DevTools WebSocket port")
 
     const pageWsUrl = await Proc.waitFor(async () => {
@@ -293,18 +324,19 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
       return targets.find((target) => target.type === "page")?.webSocketDebuggerUrl
     }, "Chromium page target")
 
-    const ws = new WebSocket(pageWsUrl)
+    const socket = new WebSocket(pageWsUrl)
+    ws = socket
     await new Promise<void>((resolve, reject) => {
       function onError() {
-        ws.removeEventListener("open", onOpen)
+        socket.removeEventListener("open", onOpen)
         reject(new Error(`Failed to open CDP WebSocket: ${pageWsUrl}`))
       }
       function onOpen() {
-        ws.removeEventListener("error", onError)
+        socket.removeEventListener("error", onError)
         resolve()
       }
-      ws.addEventListener("open", onOpen, { once: true })
-      ws.addEventListener("error", onError, { once: true })
+      socket.addEventListener("open", onOpen, { once: true })
+      socket.addEventListener("error", onError, { once: true })
     })
 
     let nextId = 1
@@ -314,7 +346,7 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
     >()
     const exceptions: Array<string> = []
 
-    ws.addEventListener("message", (event) => {
+    socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return
       const msg = decodeCdpResponse(event.data)
       if (msg.id !== undefined) {
@@ -337,7 +369,7 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
       new Promise((resolve, reject) => {
         const id = nextId++
         pending.set(id, { resolve, reject })
-        ws.send(JSON.stringify({ id, method, params }))
+        socket.send(JSON.stringify({ id, method, params }))
       })
 
     const evaluateRawJson = async (expression: string): Promise<string> => {
@@ -375,15 +407,28 @@ const openChromiumSession = async (executablePath: string): Promise<BrowserSessi
           waiter.reject(new Error("Browser session closed"))
         }
         pending.clear()
-        ws.close()
+        socket.close()
         await Proc.stopChild(browser)
         rmSync(userDataDir, { recursive: true, force: true })
       }
     }
   } catch (error) {
+    ws?.close()
     await Proc.stopChild(browser)
     rmSync(userDataDir, { recursive: true, force: true })
+    if (isStartupTimeoutError(error) && error instanceof Error && !error.message.includes("Chromium exited early")) {
+      throw new Error(`${error.message}\nChromium stderr:\n${formatStderrSnippet(stderr)}`, { cause: error })
+    }
     throw error
+  }
+}
+
+const openChromiumSession = async (executablePath: string): Promise<BrowserSession> => {
+  try {
+    return await openChromiumSessionOnce(executablePath)
+  } catch (error) {
+    if (!isStartupTimeoutError(error)) throw error
+    return await openChromiumSessionOnce(executablePath)
   }
 }
 
@@ -663,21 +708,24 @@ describe("CSS zero-flash contract (dev SSR, HMR CSS cache isolation, and real Ch
     "paints zero unstyled frames across dev and prod SSR load, reload, EN->DE switch, and CSR navigation",
     async () => {
       if (chromiumBinary === undefined) return
-      const dev = await startDevServer()
-      const hasProdBuild = existsSync(join(repoRoot, "dist/server/serve.js"))
-      const prod = hasProdBuild ? await startProdServer() : undefined
-      const browser = await openChromiumSession(chromiumBinary)
-      activeSession = browser
+      let dev: RunningServer | undefined
+      let prod: RunningServer | undefined
+      let browser: BrowserSession | undefined
       try {
+        dev = await startDevServer()
+        const hasProdBuild = existsSync(join(repoRoot, "dist/server/serve.js"))
+        prod = hasProdBuild ? await startProdServer() : undefined
+        browser = await openChromiumSession(chromiumBinary)
+        activeSession = browser
         await verifyServerZeroFlash(browser, dev.url, "dev")
         if (prod !== undefined) {
           await verifyServerZeroFlash(browser, prod.url, "prod")
         }
       } finally {
         activeSession = undefined
-        await Promise.all([browser.close(), dev.stop(), prod?.stop()])
+        await Promise.all([browser?.close(), dev?.stop(), prod?.stop()])
       }
     },
-    60_000
+    90_000
   )
 })
