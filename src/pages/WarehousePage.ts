@@ -8,6 +8,7 @@ import * as QueryResult from "../design/queryResult.ts"
 import * as I18n from "../i18n/I18n.ts"
 import * as WarehouseCommands from "../warehouse/commands/WarehouseCommands.ts"
 import * as WarehouseDialogs from "../warehouse/components/WarehouseDialogs.ts"
+import * as WarehouseWorkflows from "../warehouse/components/WarehouseWorkflows.ts"
 import * as Warehouse from "../warehouse/domain/Warehouse.ts"
 import * as GetWarehouseCarts from "../warehouse/queries/GetWarehouseCarts.ts"
 import * as WarehouseState from "../warehouse/WarehouseState.ts"
@@ -50,11 +51,14 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
   init: WarehouseState.initWarehouseModel,
   update: WarehouseState.updateWarehouseModel,
   view: (h, model) => {
+    const locale = h.reads.i18n.locale
     const i18n = I18n.translator(h.reads.i18n)
     const { formatCurrency, t } = i18n
-    const blockForm = Warehouse.getBlockCartSchemaForm(h.reads.i18n.locale)
+    const blockForm = Warehouse.getBlockCartSchemaForm(locale)
     const cartsStatus = QueryResult.read(h.queries.carts)
     const blockDerived = model.blockDialog === null ? undefined : blockForm.derive(model.blockDialog.form)
+    const activeRelease = model.activeRelease
+    const activeDispatch = model.activeDispatch
 
     return h.section
       .attr("data-page-chunk", WAREHOUSE_PAGE_CHUNK)
@@ -97,22 +101,78 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
               .children(t("warehouse.optInToasts"))
           ),
 
-        model.flow._tag === "Running" && model.flow.progress !== null
-          ? CommandResult.commandProgressPanel(h, {
-              label: t("warehouse.progressRunningTitle", {
-                cartCode: model.flow.progress.cartCode,
-                step: Warehouse.dispatchStepLabel(t, model.flow.progress.step),
-                completed: model.flow.progress.completed,
-                total: model.flow.progress.total
-              }),
-              value: model.flow.progress.completed,
-              max: model.flow.progress.total,
-              valueText: `${model.flow.progress.completed}/${model.flow.progress.total}`,
-              cancelLabel: t("warehouse.progressCancel"),
-              testId: "dispatch-progress-panel",
-              onCancel: WarehouseMessage.ClickedCancelDispatch({ cartId: model.flow.progress.cartId })
-            })
-          : undefined,
+        activeDispatch === null
+          ? undefined
+          : WarehouseWorkflows.DispatchCartWorkflow(h, {
+              key: `${activeDispatch.cartId}-${activeDispatch.runId}`,
+              props: {
+                cartId: activeDispatch.cartId,
+                simulateConflict: model.simCheckoutConflict,
+                simulateExpired: model.simSessionExpired,
+                locale,
+                resume: activeDispatch.resume
+              },
+              onEmit: {
+                PreflightReady: () => WarehouseMessage.DispatchPreflightReady(),
+                Started: ({ preflight }) =>
+                  WarehouseMessage.DispatchStarted({ cartId: preflight.cartId, cartCode: preflight.cartCode }),
+                Progressed: () => undefined,
+                Completed: ({ preflight, result }) =>
+                  WarehouseMessage.DispatchCompleted({
+                    cartId: preflight.cartId,
+                    cartCode: preflight.cartCode,
+                    batchId: result.batchId ?? "BATCH"
+                  }),
+                Failed: ({ phase, error, preflight, draft }) =>
+                  WarehouseMessage.DispatchFailed({
+                    cartId: activeDispatch.cartId,
+                    cartCode: activeDispatch.cartCode,
+                    phase,
+                    error,
+                    preflight,
+                    draft
+                  }),
+                Cancelled: ({ phase }) =>
+                  WarehouseMessage.DispatchCancelled({
+                    cartId: activeDispatch.cartId,
+                    cartCode: activeDispatch.cartCode,
+                    phase
+                  })
+              }
+            }),
+
+        activeRelease === null
+          ? undefined
+          : WarehouseWorkflows.ReleaseCartWorkflow(h, {
+              key: `${activeRelease.cartId}-${activeRelease.runId}`,
+              props: {
+                cartId: activeRelease.cartId,
+                simulateExpired: model.simSessionExpired,
+                locale,
+                resume: activeRelease.resume
+              },
+              onEmit: {
+                PreflightReady: () => WarehouseMessage.ReleasePreflightReady(),
+                Started: () => WarehouseMessage.ReleaseStarted(),
+                Progressed: () => undefined,
+                Completed: ({ preflight, result }) =>
+                  WarehouseMessage.ReleaseCompleted({
+                    cartId: preflight.cartId,
+                    cartCode: result.cart.code,
+                    clearedPicks: result.clearedPicks
+                  }),
+                Failed: ({ phase, error, preflight, draft }) =>
+                  WarehouseMessage.ReleaseFailed({
+                    cartId: activeRelease.cartId,
+                    cartCode: activeRelease.cartCode,
+                    phase,
+                    error,
+                    preflight,
+                    draft
+                  }),
+                Cancelled: () => WarehouseMessage.ReleaseCancelled()
+              }
+            }),
 
         model.flow._tag === "Succeeded"
           ? h.div
@@ -161,12 +221,12 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
                   .children(
                     cartsStatus.data.map((cart) => {
                       const isUnblocking = h.isRunning(WarehouseCommands.UnblockCart, { cartId: cart.id })
-                      const isDispatching = h.isRunning(WarehouseCommands.DispatchCartBatch, { cartId: cart.id })
                       const isPreparingRelease =
-                        model.preparing?.cartId === cart.id && model.preparing.action === "release"
+                        activeRelease?.cartId === cart.id && activeRelease.phase === "preflighting"
                       const isPreparingDispatch =
-                        model.preparing?.cartId === cart.id && model.preparing.action === "dispatch"
-                      const isPreparingCart = model.preparing?.cartId === cart.id
+                        activeDispatch?.cartId === cart.id && activeDispatch.phase === "preflighting"
+                      const isDispatching = activeDispatch?.cartId === cart.id && activeDispatch.phase === "executing"
+                      const isPreparingCart = isPreparingRelease || isPreparingDispatch
                       const blockReasonText =
                         cart.blockReason === null ? undefined : Warehouse.blockReasonLabel(t, cart.blockReason)
                       return h.div

@@ -1,6 +1,6 @@
 import type { View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { AlertDialog, type AlertDialogParts, Dialog, Input, makeRadioGroup } from "@effect/ui-kit"
+import { AlertDialog, type AlertDialogParts, Dialog, makeRadioGroup } from "@effect/ui-kit"
 import * as Design from "../../design/classes.ts"
 import * as CommandResult from "../../design/commandResult.ts"
 import * as FormControls from "../../form/FormControls.ts"
@@ -49,12 +49,12 @@ const renderDialogFrame = <M>(
     )
   )
 
-const confirmAlertDialog = <M>(
+export const confirmAlertDialog = <M>(
   h: Html.H<M>,
   options: {
     readonly key: string
     readonly open: boolean
-    readonly onClose: () => M
+    readonly onClose: () => M | undefined
     readonly popupTestId: string
     readonly titleText: string
     readonly descriptionText: string
@@ -100,12 +100,12 @@ const confirmAlertDialog = <M>(
       })
   })
 
-const modalDialog = <M>(
+export const modalDialog = <M>(
   h: Html.H<M>,
   options: {
     readonly key: string
     readonly open: boolean
-    readonly onClose: () => M
+    readonly onClose: () => M | undefined
     readonly popupTestId: string
     readonly titleText: string
     readonly descriptionText: string
@@ -116,6 +116,7 @@ const modalDialog = <M>(
     readonly submitLabel: string
     readonly submitBusyLabel?: string | undefined
     readonly submitBusy?: boolean | undefined
+    readonly submitVariant?: "primary" | "danger" | undefined
     readonly submitTestId: string
     readonly onSubmit: M
   }
@@ -144,7 +145,7 @@ const modalDialog = <M>(
             label: options.submitLabel,
             busyLabel: options.submitBusyLabel,
             busy: options.submitBusy,
-            variant: "primary",
+            variant: options.submitVariant ?? "primary",
             testId: options.submitTestId,
             onPress: options.onSubmit
           })
@@ -161,10 +162,8 @@ export const renderWarehouseDialogs = (
     | undefined,
   i18n: I18n.I18nTranslator
 ) => {
-  const { formatCurrency, t } = i18n
+  const { t } = i18n
   const blockDialogModel = model.blockDialog
-  const releaseAlertModel = model.releaseAlert
-  const dispatchModalModel = model.dispatchModal
   const sessionPromptModel = model.sessionPrompt
 
   return [
@@ -236,99 +235,6 @@ export const renderWarehouseDialogs = (
       submitBusy: blockDialogModel?.submitting,
       submitTestId: "block-dialog-submit",
       onSubmit: WarehouseState.WarehouseMessage.SubmittedBlockForm()
-    }),
-
-    confirmAlertDialog(h, {
-      key: "release-alert-dialog",
-      open: releaseAlertModel !== null && sessionPromptModel === null,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseReleaseAlert(),
-      popupTestId: "release-alert-popup",
-      titleText:
-        releaseAlertModel === null
-          ? ""
-          : t("warehouse.releaseAlertTitle", { cartCode: releaseAlertModel.preflight.cartCode }),
-      descriptionText: t("warehouse.releaseAlertDescription"),
-      cancelLabel: t("common.cancel"),
-      cancelTestId: "release-alert-cancel",
-      confirmLabel: t("warehouse.releaseConfirm"),
-      confirmBusyLabel: t("common.loading"),
-      confirmBusy: releaseAlertModel?.submitting,
-      confirmVariant: "danger",
-      confirmTestId: "release-alert-confirm",
-      onConfirm: WarehouseState.WarehouseMessage.ConfirmedReleaseCart()
-    }),
-
-    confirmAlertDialog(h, {
-      key: "dispatch-alert-dialog",
-      open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount === 0,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
-      popupTestId: "dispatch-alert-popup",
-      titleText:
-        dispatchModalModel === null
-          ? ""
-          : t("warehouse.dispatchTitleClean", { cartCode: dispatchModalModel.preflight.cartCode }),
-      descriptionText:
-        dispatchModalModel === null
-          ? ""
-          : t("warehouse.dispatchDescClean", {
-              pickCount: dispatchModalModel.preflight.pickCount,
-              value: formatCurrency(dispatchModalModel.preflight.valueCents)
-            }),
-      cancelLabel: t("common.cancel"),
-      cancelTestId: "dispatch-cancel",
-      confirmLabel: t("warehouse.dispatchConfirm"),
-      confirmVariant: "primary",
-      confirmTestId: "dispatch-confirm",
-      onConfirm: WarehouseState.WarehouseMessage.ConfirmedDispatchCart()
-    }),
-
-    modalDialog(h, {
-      key: "dispatch-warn-dialog",
-      open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount > 0,
-      onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
-      popupTestId: "dispatch-warn-popup",
-      titleText:
-        dispatchModalModel === null
-          ? ""
-          : t("warehouse.dispatchTitleWarn", { cartCode: dispatchModalModel.preflight.cartCode }),
-      descriptionText:
-        dispatchModalModel === null
-          ? ""
-          : t("warehouse.dispatchDescWarn", {
-              cartCode: dispatchModalModel.preflight.cartCode,
-              warningCount: dispatchModalModel.preflight.warningCount
-            }),
-      ready: dispatchModalModel !== null,
-      body:
-        dispatchModalModel === null
-          ? undefined
-          : h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .attr("for", "dispatch-audit-note")
-                .class("text-sm font-medium")
-                .children(t("warehouse.dispatchNoteLabel")),
-              Input(h, {
-                props: { value: dispatchModalModel.auditNote },
-                onUpdate: ({ value }) => WarehouseState.WarehouseMessage.ChangedDispatchAuditNote({ note: value })
-              })
-                .class(Design.ui.input)
-                .attrs({
-                  id: "dispatch-audit-note",
-                  placeholder: t("warehouse.dispatchNotePlaceholder"),
-                  "data-testid": "dispatch-audit-input"
-                }),
-              dispatchModalModel.noteError
-                ? h.p
-                    .class("text-sm font-medium text-red-600 dark:text-red-400")
-                    .attr("data-testid", "dispatch-audit-error")
-                    .children(t("warehouse.dispatchNoteError"))
-                : undefined
-            ),
-      cancelLabel: t("common.cancel"),
-      cancelTestId: "dispatch-warn-cancel",
-      submitLabel: t("warehouse.dispatchConfirm"),
-      submitTestId: "dispatch-warn-confirm",
-      onSubmit: WarehouseState.WarehouseMessage.ConfirmedDispatchCart()
     }),
 
     confirmAlertDialog(h, {

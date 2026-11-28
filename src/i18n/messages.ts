@@ -254,6 +254,8 @@ export const MESSAGE_KEYS = [
   "warehouse.fields.note.desc",
   "warehouse.releaseAlertTitle",
   "warehouse.releaseAlertDescription",
+  "warehouse.releaseConfirmLabel",
+  "warehouse.releaseConfirmError",
   "warehouse.releaseConfirm",
   "warehouse.dispatchTitleClean",
   "warehouse.dispatchTitleWarn",

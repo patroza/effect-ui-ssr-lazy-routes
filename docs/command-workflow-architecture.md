@@ -18,7 +18,7 @@ This RFC evaluates how to bring the strongest ergonomics of `effect-app/packages
    - **Commands remain atomic per execution phase** (`Preflight` -> user dialog -> `Execute`). Side effects only run inside `Command.Service` bodies after `update` approves the transition.
    - **Scoped `Deferred` bridges** (`SubscriptionRef<Option<Deferred<Answer>>>` + `Effect.acquireUseRelease`, as in Tim Smart's `bunnings-lite` `StoreSearchPrompt`) are reserved strictly for singleton shell drawers outside an inert page, and the prompt Command returns the user's answer to `update` rather than chaining mutations behind the caller's back.
    - **`stream: true` Commands** are reserved strictly for genuine multi-phase backend/runtime progress after user confirmation (such as streaming job steps or `PendingJoin`), rendered via inline `@effect/ui-kit` `Progress` and `CommandResult` panels — with `ToastProvider` strictly opt-in from `update` via `$.send`.
-   - **100% dynamic single-run runtime tracing (zero span state in Model/Messages):** Every `Command.Service` run automatically opens its own root OTel span, propagating one `traceId` and parent chain through downstream `RpcClient` calls, server RPC handlers, and invalidated `Query.Service` refetches. Separate user clicks (e.g., preflight vs confirm, or session refresh vs replay) start independent root traces with zero think-time duration inflation, zero `SpanLink`s, and zero span fields polluting `Model`, `Message`, or app DOM.
+   - **OTel trace correlation across human pauses** uses `@effect/ui`'s native Schema-serializable `Command.SpanContext` (`{ traceId, spanId, sampled }`), captured from the 2nd argument of `Command.match` / `Command.map`, stored in `Model`, and passed to follow-up Commands via `Command.withParentSpan(span)`. Downstream execution spans, invalidated query refetches, and server RPC handlers (via Effect RPC span propagation) all share one unified `traceId` with zero human think-time inflation.
 
 ---
 
@@ -84,11 +84,11 @@ sequenceDiagram
   Up->>C: PreflightRelease.make(...)
   C->>S: preflight RPC (Span A, Trace T)
   S-->>C: warnings
-  C-->>Up: Command.match((preflight) => SucceededPreflight({ preflight }))
-  Up-->>U: Model = Prompting(intent, draft) -> AlertDialog/Dialog open
+  C-->>Up: Command.match((preflight, spanA) => SucceededPreflight({ preflight, span: spanA }))
+  Up-->>U: Model = Prompting(intent, draft, originSpan: spanA) -> AlertDialog/Dialog open
   U->>Up: UpdatedReason / ClickedConfirmDeploy
-  Up->>C: DeployRelease.make(...) [stream: true]
-  Note right of C: Fresh root Span B (Trace T2) -> RPC steps + invalidated query refetch — zero human idle time, zero span state!
+  Up->>C: DeployRelease.make(...) |> Command.withParentSpan(spanA) [stream: true]
+  Note right of C: Span B (Trace T, parent: spanA) + invalidated query refetch — zero human idle time!
   C-->>Up: ProgressedDeploy (Step 1..N) -> Progress UI
   C-->>Up: SucceededDeploy -> Model = Succeeded
 ```
@@ -98,7 +98,7 @@ sequenceDiagram
 | Dimension                                                     | Pattern A: Long-lived `stream: true` Command + `Deferred` + `WaitingGate`                                                                                | Pattern B: Pure MVU State Machine + Atomic Commands + Kit Dialogs                                                        | Disciplined Hybrid (Recommended): MVU + Atomic Commands + Scoped Bridge/Stream Only Where Justified                                                                            |
 | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **MVU / `update` purity**                                     | Breaks: workflow progression and confirmation branching hide inside an imperative Effect generator.                                                      | Pure: every transition is `(Model, Msg) -> Step`.                                                                        | Pure: `update` owns every decision; a bridge Command only returns `Answered*`.                                                                                                 |
-| **OTel trace latency**                                        | **Broken by default:** root span stays open across unbounded human think-time, distorting p95/p99 latency and SLA alerts.                                | Clean: each user-triggered Command run opens its own short-lived root trace automatically with zero span state.          | Clean: each execution phase dynamically traces its own RPC calls and invalidated query refetches with zero span plumbing.                                                      |
+| **OTel trace latency**                                        | **Broken by default:** root span stays open across unbounded human think-time, distorting p95/p99 latency and SLA alerts.                                | Clean: each execution phase is its own short-lived span parented under one `traceId` via `Command.withParentSpan`.       | Clean: preflight, session refresh, execution, and invalidated query refetches share one `traceId` via `Command.withParentSpan`.                                                |
 | **Query cache (`optimistic`, `invalidates`, `afterRefetch`)** | Broken: `optimistic` applies before confirmation, `invalidates` fires only on final exit, `afterRefetch` cannot be used on `stream: true`.               | Exact: confirmation happens before `Execute` issues `optimistic`; `afterRefetch` works on `"Effect"` execution Commands. | Exact: `SearchAllStores` carries no mutation cache options; `ChooseStore` carries `optimistic` + `invalidates`.                                                                |
 | **`h.isRunning` & `mode: "switch" \| "queue"`**               | Broken: `h.isRunning` stays `true` while dialog is open unless a secondary `WaitingGate` suppresses it; queued runs block behind user hesitation.        | Exact: `h.isRunning` reflects actual active async execution; `Prompting` is a distinct Model tag.                        | Exact: `preflighting` / `Prompting` / `Running` are explicit and non-overlapping.                                                                                              |
 | **`Story`, `Scene`, `Story.explore`**                         | Degraded: `Story.explore` cannot enumerate confirmation/input paths cleanly without driving a fake `Deferred` service.                                   | First-class: every dialog branch, validation guard, and error path is explored as pure `(Model, Msg)` steps.             | First-class: prompt components (`StoreSearch`) and callers (`StoreSelector`) test independently in `Story`/`Scene`.                                                            |
@@ -108,38 +108,45 @@ sequenceDiagram
 
 ---
 
-## 3. OTel Tracing: 100% Dynamic Single-Run Runtime Tracing
+## 3. OTel Tracing & Unified Workflow Traces Without Human Think-Time Inflation
 
 ### 3.1 Single-Command Work (Built into `@effect/ui`)
 
 Every `Command.Service` run (both single-shot `"Effect"` and `"Stream"`) opens one root span named after the Command key and provides it as `Tracer.ParentSpan`. All downstream RPC client spans (`RpcClient`), server handlers (via Effect RPC span propagation), and invalidated `Query.Service` refetches automatically appear as children of that Command span.
 
-### 3.2 Zero Span State Across Human Think-Time
+### 3.2 Multi-Step Workflows Across Human Think-Time (`ConfirmedAction` + `Command.withParentSpan`)
 
-When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> `AlertDialog` -> `ReleaseCart`, or `SessionExpiredError` -> `RefreshSession` -> replayed Command), **do not** keep a root span open across the dialog and **do not** store span IDs in `Model`, `Message`, or app DOM:
+When a workflow pauses for human input between two Commands (e.g., `PreflightReleaseCart` -> repeat-to-confirm `Dialog` -> `ReleaseCart`, or `PreflightDispatchCart` -> warning audit-note `Dialog` -> streaming `DispatchCartBatch`), **do not** keep a root span open across the dialog, and **do not** leak `Command.SpanContext` into parent page state. Instead, encapsulate both modal draft ownership and `@effect/ui@dec1ca9`'s native `Command.withParentSpan` inside a mounted-on-demand child workflow component (`src/workflow/ConfirmedAction.ts`):
 
-1. **Each user-triggered Command starts a fresh root trace:** `PreflightReleaseCart` closes as soon as preflight finishes. When the operator confirms the dialog 30 seconds later, `ReleaseCart` opens its own clean root trace — zero think-time duration inflation and zero `SpanLink`s.
-2. **Full automatic propagation within each run:** Within a single Command execution (`ReleaseCart`, streaming `DispatchCartBatch`, or a replayed `BlockCart`), `@effect/ui` and Effect RPC dynamically propagate that run's `traceId` and parent span into every RPC server span (`WarehouseStore.*`) and into every invalidated `Query.Service` refetch (`GetWarehouseCarts` -> `WarehouseStore.listCarts`).
-3. **Observability stays in OTel & DevTools:** Keeping `Model` and `Message` 100% span-free preserves minimal serialized `#state`, clean `Command.match` handlers, and deterministic `Story.fromLog` replay without carrying tracing plumbing in application state.
+1. **Mount on demand, run `runPreflight` in `init`:** When the user clicks an action, the parent sets `activeRelease` / `activeDispatch` and mounts the `ConfirmedAction` child keyed by target id. Its `init` issues `runPreflight(props)` immediately.
+2. **Capture `Command.SpanContext` privately in the child `Model`:** `Command.match` delivers `(preflight, span)` directly into the child's private `Confirming` state alongside the interactive `draft` and `validationError`. `span` never appears in `props`, `view`, `events`, or any parent component.
+3. **Continue the trace via `Command.withParentSpan(privateSpan)` on confirm:** Once `validateDraft(preflight, draft, props)` passes, the child pipes `runExecute(props, preflight, draft)` (both `"Effect"` and `"Stream"` Commands) through `Command.withParentSpan(span)`.
+   - `@effect/ui` parents the follow-up Command's root span directly to `span` (same `traceId`, new `spanId`, `parent: span`), leaving the closed preflight span's duration untouched across arbitrarily long human think-time, and safely ignoring `null`, `undefined`, or all-zero `noSpan`.
+   - Any `Query.Service` refetches triggered by `invalidates` automatically inherit the follow-up Command span as their parent.
+   - Outgoing `RpcClient` requests propagate the same `traceId` and parent `spanId` via Effect RPC span propagation into server `WarehouseStore` spans.
+4. **Emit only pure domain events (`PreflightReady`, `Started`, `Progressed`, `Completed`, `Failed`, `Cancelled`):** When the user cancels or the workflow completes, the parent unmounts the child, wiping both the modal draft and private `span` automatically.
+5. **When OTel `SpanLink`s still apply:** `Command.withParentSpan` models linear 1-to-1 or tree-shaped causal chains (`Preflight -> Execute`). Reserve OTel `SpanLink`s for **many-to-one fan-in** scenarios where a single downstream job aggregates multiple independent upstream traces.
 
 ```ts
-// Issuing a follow-up Command with zero span plumbing:
-WarehouseCommands.ReleaseCart.make({ cartId, simulateExpired }).pipe(
-  Command.match({
-    onSuccess: (value) =>
-      WarehouseMessage.SucceededRelease({
-        cartCode: value.cart.code,
-        clearedPicks: value.clearedPicks
-      }),
-    onFailure: (error) =>
-      WarehouseMessage.FailedAction({
-        retry,
-        intent,
-        error,
-        fromBlockDialog: false
-      })
-  })
-)
+// src/warehouse/components/WarehouseWorkflows.ts — zero SpanContext in parent!
+export const ReleaseCartWorkflow = ConfirmedAction.makeConfirmedAction({
+  name: "ReleaseCartWorkflow",
+  props: ReleaseWorkflowProps,
+  preflight: Warehouse.PreflightReleaseResult,
+  draft: Schema.String,
+  result: Warehouse.ReleaseCartResult,
+  error: Warehouse.WarehouseDomainError,
+  initialDraft: () => "",
+  validateDraft: (preflight, draft, props) =>
+    draft.trim() === preflight.cartCode
+      ? null
+      : I18n.translatorFor(props.locale).t("warehouse.releaseConfirmError", { cartCode: preflight.cartCode }),
+  runPreflight: ({ cartId, simulateExpired }) =>
+    WarehouseCommands.PreflightReleaseCart.make({ cartId, simulateExpired }),
+  runExecute: ({ simulateExpired }, preflight) =>
+    WarehouseCommands.ReleaseCart.make({ cartId: preflight.cartId, simulateExpired }),
+  view: ({ h, props, state, actions }) => /* GitHub-style repeat-to-confirm Dialog */
+})
 ```
 
 ---
@@ -151,7 +158,7 @@ Following [`src/design/queryResult.ts`](../src/design/queryResult.ts) and [`src/
 ### 4.1 Failure Taxonomy
 
 1. **Field-level validation errors** (e.g., `OrderValidationError`): Map into `SchemaForm.setServerErrors` + `HtmlCommand.focus(ErrorSummaryRef, () => Component.noop)` so offending fields highlight and auto-clear on edit.
-2. **Domain failures** (`ApiError` or domain tagged errors): Render via `commandErrorBanner` (`role="alert"`) with a human-safe `describeCommandError` message and explicit `Dismiss` (or `Retry` when retryable).
+2. **Domain failures** (`ApiError` or domain tagged errors): Render via `commandErrorBanner` (`role="alert"`) with a human-safe `describeCommandError` message, optional `Ref <traceId>` badge, and explicit `Dismiss` (or `Retry` when retryable).
 3. **Transport failures** (`RpcClientError`): Render as retryable inline banner while **preserving draft / dialog edits** (never wipe user input on failure).
 4. **Unexpected defects**: Never `catchAll` defects in Command bodies; let `@effect/ui` surface them to the parent's `fallback` boundary and report via OTLP/Observability.
 
@@ -188,17 +195,20 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly _tag: "Prompting"
       readonly intent: Intent
       readonly draft: Draft
+      readonly originSpan: Command.SpanContext | null
     }
   | {
       readonly _tag: "Running"
       readonly intent: Intent
       readonly attempt: number
+      readonly originSpan: Command.SpanContext | null
       readonly progress: Prog | null
     }
   | {
       readonly _tag: "Succeeded"
       readonly intent: Intent
       readonly result: Res
+      readonly span: Command.SpanContext | null
     }
   | {
       readonly _tag: "Failed"
@@ -206,6 +216,8 @@ export type CommandFlowState<Intent, Draft, Prog, Res, Err> =
       readonly draft: Draft | null
       readonly error: Err
       readonly attempt: number
+      readonly originSpan: Command.SpanContext | null
+      readonly failureSpan: Command.SpanContext | null
     }
 ```
 
@@ -227,15 +239,15 @@ Key properties verified under `tsrs` (`strict` + `exactOptionalPropertyTypes`) a
 
 ### 5.3 Side-by-Side Ergonomic Comparison
 
-| Concern                           | `effect-app/vue` `Commander`                                    | `@effect/ui` + `CommandFlow` + `CommandResult`                               |
-| :-------------------------------- | :-------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| **Action button busy / disabled** | `cmd.waiting` / `cmd.blocked` (mutable refs + `WaitingGate`)    | `ReleaseFlow.isRunning(model.flow)` / `h.isRunning(DeployRelease)`           |
-| **Confirmation / quick input**    | `yield* Confirm.confirmOrInterrupt()` / `suspendWaiting(...)`   | `flow._tag === "Prompting"` + `AlertDialog` / `Dialog` (`open: isPrompting`) |
-| **Streaming progress**            | `Command.mapProgress` mutating `progressRef`                    | `stream: true` `Command.Service` emitting `Step` -> `Progress` component     |
-| **Error formatting**              | `withDefaultToast` + `CommanderErrorRenderers` + `Trace:` toast | `commandErrorBanner` (`role="alert"`, `describeCommandError`)                |
-| **Cancel in-flight execution**    | Fiber interrupt / `Effect.interrupt`                            | `Command.interrupt(DeployRelease, { releaseId })`                            |
-| **Cache refresh sync**            | `invalidateAndAwait` (`mutate.ts`)                              | `invalidates: ...` + `Command.afterRefetch("2 seconds")`                     |
-| **Replay & Back/Forward**         | Not supported (imperative Vue state + parked fiber)             | `Story.fromLog`, `Story.explore`, `restore: (m) => ...`                      |
+| Concern                           | `effect-app/vue` `Commander`                                    | `@effect/ui` + `CommandFlow` + `CommandResult`                                 |
+| :-------------------------------- | :-------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| **Action button busy / disabled** | `cmd.waiting` / `cmd.blocked` (mutable refs + `WaitingGate`)    | `ReleaseFlow.isRunning(model.flow)` / `h.isRunning(DeployRelease)`             |
+| **Confirmation / quick input**    | `yield* Confirm.confirmOrInterrupt()` / `suspendWaiting(...)`   | `flow._tag === "Prompting"` + `AlertDialog` / `Dialog` (`open: isPrompting`)   |
+| **Streaming progress**            | `Command.mapProgress` mutating `progressRef`                    | `stream: true` `Command.Service` emitting `Step` -> `Progress` component       |
+| **Error formatting & trace ref**  | `withDefaultToast` + `CommanderErrorRenderers` + `Trace:` toast | `commandErrorBanner` (`role="alert"`, `describeCommandError`, `Ref <traceId>`) |
+| **Cancel in-flight execution**    | Fiber interrupt / `Effect.interrupt`                            | `Command.interrupt(DeployRelease, { releaseId })`                              |
+| **Cache refresh sync**            | `invalidateAndAwait` (`mutate.ts`)                              | `invalidates: ...` + `Command.afterRefetch("2 seconds")`                       |
+| **Replay & Back/Forward**         | Not supported (imperative Vue state + parked fiber)             | `Story.fromLog`, `Story.explore`, `restore: (m) => ...`                        |
 
 ---
 
@@ -244,12 +256,13 @@ Key properties verified under `tsrs` (`strict` + `exactOptionalPropertyTypes`) a
 ### Phase 1: Core Primitives & Unit/Story Verification
 
 - **New modules:**
+  - `src/workflow/CommandTrace.ts` — `isValidSpan`, `normalizeSpan`, `shortTraceRef`, `sharesTrace` over native `Command.SpanContext`.
   - `src/workflow/CommandFlow.ts` — `CommandFlowState`, `ProgressSnapshot`, `makeCommandFlow`.
   - `src/design/commandResult.ts` — `commandButton`, `commandErrorBanner`, `commandProgressPanel` (counterpart to `src/design/queryResult.ts`).
 - **Bundle guardrail:** Neither existing pages (`Home`, `NotFound`, `Products`, `Analytics`, `Status`, `Order`) nor `Shell.ts` import `src/workflow/` or `src/design/commandResult.ts`, keeping entry/existing chunks untouched (`pnpm verify:bundles` stays green).
 - **Tests (`test/command-flow.test.ts`):**
-  - Pure span-free `CommandFlow` transition + `restore` + JSON codec round-trip tests.
-  - OTel `Tracer.make` + `TestClock` integration tests proving automatic dynamic runtime tracing propagates each Command run's `traceId` through its RPC server spans and invalidated `GetWarehouseCarts` refetches, while separate user clicks start independent root traces with zero think-time duration inflation and zero `SpanLink`s.
+  - Pure `CommandFlow` transition + `restore` + JSON codec round-trip tests and `CommandTrace` normalization tests (including all-zero `noSpan` rejection).
+  - OTel `Tracer.make` + `TestClock` integration tests proving native `Command.withParentSpan(span)` + 2nd-arg `Command.match` unifies preflight, execution (`Effect` and `Stream`), invalidated `GetWarehouseCarts` refetches, Effect RPC server spans, and `SessionExpiredError -> RefreshSession -> replay` chains under ONE `traceId` with zero duration inflation and zero `SpanLink`s.
 
 ### Phase 2: Lazy Workflow Demo Route (`/releases` or `/workflows`)
 
@@ -257,11 +270,11 @@ Key properties verified under `tsrs` (`strict` + `exactOptionalPropertyTypes`) a
   - `src/release/domain/Release.ts` + `ReleaseRpcs.ts` (`preflightRelease`, `deployRelease` RPC stream or chunked steps, `getReleases` query) — strictly feature-scoped so Vite isolates them into the new route chunk.
   - `src/server/services/ReleaseStore.ts` (`Ref`-backed state) + `src/server/handlers/ReleaseHandlers.ts` mounted at `POST /rpc/release` in `src/server/rpc.ts`.
 - **Commands & UI:**
-  - `PreflightRelease` (`Command.Service`) and `DeployRelease` (`Command.Service` with `stream: true`, `mode: "switch"`, `group: ["releaseId"]`, `invalidates: () => [GetReleases]`), each traced automatically by `@effect/ui` with zero span state in Model/Messages.
+  - `PreflightRelease` (`Command.Service` whose `Command.SpanContext` arrives as the 2nd argument to `Command.match`), `DeployRelease` (`Command.Service` with `stream: true`, `mode: "switch"`, `group: ["releaseId"]`, `invalidates: () => [GetReleases]`, piped through `Command.withParentSpan(span)`).
   - `src/pages/ReleasesPage.ts` demonstrating:
     - Simple yes/no `AlertDialog` confirmation path (0 warnings) vs `Dialog` text-input path (warnings require audit note).
     - Inline `commandProgressPanel` with working `Cancel` (`Command.interrupt`).
-    - Inline `commandErrorBanner` preserving input for retryable `RpcClientError`.
+    - Inline `commandErrorBanner` preserving input for retryable `RpcClientError` and displaying `Ref <traceId>`.
     - Optional opt-in `ToastProvider` toggle proving `reads: { toastProvider: { owner: ToastProvider, optional: true } }` works both with and without a parent `ToastProvider`.
 - **Verification updates:** Add route sentinels/RPC/kit markers to `scripts/verify-bundles.ts` and SSR/RPC checks to `scripts/smoke.ts`.
 
