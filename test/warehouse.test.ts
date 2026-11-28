@@ -52,7 +52,7 @@ describe("/warehouse Scanner Command Console", () => {
     )
 
     it.effect(
-      "optimistically unblocks a cart, rolls back with Ref trace badge on conflict, and succeeds on retry",
+      "optimistically unblocks a cart, rolls back with inline error banner on conflict, and succeeds on retry",
       () =>
         Effect.gen(function* () {
           const { container } = yield* Helpers.hydrateFromServer("/warehouse")
@@ -66,12 +66,12 @@ describe("/warehouse Scanner Command Console", () => {
           // Optimistic patch flips status immediately before RPC settles.
           expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Free")
 
-          // Let the RPC fail -> optimistic cache rolls back to Blocked + inline banner + Ref badge.
+          // Let the RPC fail -> optimistic cache rolls back to Blocked + inline banner (no DOM trace badge).
           yield* settleMutation
           expect(Helpers.byTestId(container, "cart-status-cart-309").textContent).toBe("Blocked")
           const banner = Helpers.byTestId(container, "warehouse-error-banner")
           expect(banner.textContent).toContain("Bay-A2")
-          expect(Helpers.byTestId(container, "command-trace-ref").textContent).toMatch(/^Ref /)
+          expect(container.querySelector('[data-testid="command-trace-ref"]')).toBeNull()
 
           // Turn off simulated conflict and retry from the error banner.
           Helpers.click(Helpers.byTestId(container, "sim-checkout-conflict"))
@@ -126,28 +126,16 @@ describe("/warehouse Scanner Command Console", () => {
         expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
         expect(Helpers.byTestId(container, "warehouse-error-banner").textContent).toContain("Packstation B")
 
-        // Free cart-101 passes preflight -> opens AlertDialog -> populates Trace panel.
+        // Free cart-101 passes preflight -> opens AlertDialog -> commits release.
         Helpers.click(Helpers.byTestId(container, "release-cart-101"))
         yield* roundTrip
         expect(Helpers.byTestId(container, "release-alert-popup")).not.toBeNull()
-        const originEl = Helpers.byTestId(container, "trace-origin-span")
-        expect(originEl.textContent).toContain("Preflight / Origin span:")
-        const originTraceId = originEl.getAttribute("data-trace-id")
-        const originSpanId = originEl.getAttribute("data-span-id")
-        expect(originTraceId).toBeTruthy()
-        expect(originSpanId).toBeTruthy()
-        expect(container.querySelector('[data-testid="trace-unified-badge"]')).toBeNull()
+        expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
 
         Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
         yield* settleMutation
         expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
         expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("6 picks cleared")
-        const execEl = Helpers.byTestId(container, "trace-exec-span")
-        expect(execEl.textContent).toContain("Execution span:")
-        expect(execEl.getAttribute("data-trace-id")).toBe(originTraceId)
-        expect(execEl.getAttribute("data-span-id")).toBeTruthy()
-        expect(execEl.getAttribute("data-span-id")).not.toBe(originSpanId)
-        expect(Helpers.byTestId(container, "trace-unified-badge").textContent).toBe("Unified Trace ID")
       })
     )
 
@@ -161,11 +149,6 @@ describe("/warehouse Scanner Command Console", () => {
           Helpers.click(Helpers.byTestId(container, "dispatch-cart-102"))
           yield* roundTrip
           expect(Helpers.byTestId(container, "dispatch-warn-popup")).not.toBeNull()
-          const dispatchOrigin = Helpers.byTestId(container, "trace-origin-span")
-          const dispatchOriginTraceId = dispatchOrigin.getAttribute("data-trace-id")
-          const dispatchOriginSpanId = dispatchOrigin.getAttribute("data-span-id")
-          expect(dispatchOriginTraceId).toBeTruthy()
-          expect(dispatchOriginSpanId).toBeTruthy()
 
           Helpers.click(Helpers.byTestId(container, "dispatch-warn-confirm"))
           yield* Helpers.settleFrames
@@ -187,11 +170,6 @@ describe("/warehouse Scanner Command Console", () => {
           expect(container.querySelector('[data-testid="dispatch-progress-panel"]')).toBeNull()
           expect(Helpers.byTestId(container, "cart-status-cart-102").textContent).toBe("Dispatched")
           expect(Helpers.byTestId(container, "warehouse-success-banner").textContent).toContain("BATCH-0001")
-          const dispatchExec = Helpers.byTestId(container, "trace-exec-span")
-          expect(dispatchExec.getAttribute("data-trace-id")).toBe(dispatchOriginTraceId)
-          expect(dispatchExec.getAttribute("data-span-id")).toBeTruthy()
-          expect(dispatchExec.getAttribute("data-span-id")).not.toBe(dispatchOriginSpanId)
-          expect(Helpers.byTestId(container, "trace-unified-badge").textContent).toBe("Unified Trace ID")
 
           // cart-101 has 0 warnings -> opens AlertDialog -> cancel mid-stream interrupts fiber cleanly.
           const stepsBeforeCancel = (yield* Helpers.portCounts).dispatchCartStep
@@ -231,11 +209,6 @@ describe("/warehouse Scanner Command Console", () => {
         yield* roundTrip
 
         expect(Helpers.byTestId(container, "session-expired-popup")).not.toBeNull()
-        const sessionOrigin = Helpers.byTestId(container, "trace-origin-span")
-        const sessionOriginTraceId = sessionOrigin.getAttribute("data-trace-id")
-        const sessionOriginSpanId = sessionOrigin.getAttribute("data-span-id")
-        expect(sessionOriginTraceId).toBeTruthy()
-        expect(sessionOriginSpanId).toBeTruthy()
 
         // Confirm re-authentication -> RefreshSession + automatic replay of BlockCart with preserved "Bent handle" draft.
         Helpers.click(Helpers.byTestId(container, "session-expired-confirm"))
@@ -246,11 +219,6 @@ describe("/warehouse Scanner Command Console", () => {
         expect(container.querySelector('[data-testid="block-dialog-popup"]')).toBeNull()
         expect(Helpers.byTestId(container, "cart-status-cart-101").textContent).toBe("Blocked")
         expect(Helpers.byTestId(container, "cart-card-cart-101").textContent).toContain("Bent handle")
-        const sessionExec = Helpers.byTestId(container, "trace-exec-span")
-        expect(sessionExec.getAttribute("data-trace-id")).toBe(sessionOriginTraceId)
-        expect(sessionExec.getAttribute("data-span-id")).toBeTruthy()
-        expect(sessionExec.getAttribute("data-span-id")).not.toBe(sessionOriginSpanId)
-        expect(Helpers.byTestId(container, "trace-unified-badge").textContent).toBe("Unified Trace ID")
 
         const counts = yield* Helpers.portCounts
         expect(counts.refreshSession).toBe(1)
@@ -337,34 +305,24 @@ describe("/warehouse Scanner Command Console", () => {
       })
     )
 
-    it.effect("renders localized German trace panel with unified trace badge and zero English leaks", () =>
+    it.effect("runs localized German release workflow cleanly without trace panel DOM or English leaks", () =>
       Effect.gen(function* () {
         const { container } = yield* Helpers.hydrateFromServer("/warehouse", { locale: "de" })
+        expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
 
         Helpers.click(Helpers.byTestId(container, "release-cart-101"))
         yield* roundTrip
-        const originEl = Helpers.byTestId(container, "trace-origin-span")
-        const originTraceId = originEl.getAttribute("data-trace-id")
-        const originSpanId = originEl.getAttribute("data-span-id")
-        expect(originEl.textContent).toContain("Origin-/Vorprüfungs-Span:")
-        expect(originTraceId).toBeTruthy()
-        expect(originSpanId).toBeTruthy()
-        expect(container.querySelector('[data-testid="trace-unified-badge"]')).toBeNull()
+        const popup = Helpers.byTestId(container, "release-alert-popup")
+        expect(popup.textContent).toContain("Wagen CART-101 freigeben?")
+        expect(popup.textContent).not.toContain("Release cart")
 
         Helpers.click(Helpers.byTestId(container, "release-alert-confirm"))
         yield* settleMutation
 
-        const execEl = Helpers.byTestId(container, "trace-exec-span")
-        expect(execEl.textContent).toContain("Ausführungs-Span:")
-        expect(execEl.getAttribute("data-trace-id")).toBe(originTraceId)
-        expect(execEl.getAttribute("data-span-id")).toBeTruthy()
-        expect(execEl.getAttribute("data-span-id")).not.toBe(originSpanId)
-        expect(Helpers.byTestId(container, "trace-unified-badge").textContent).toBe("Einheitliche Trace-ID")
-
-        const panelText = Helpers.byTestId(container, "warehouse-trace-panel").textContent ?? ""
-        expect(panelText).not.toContain("Unified Trace ID")
-        expect(panelText).not.toContain("Preflight / Origin span")
-        expect(panelText).not.toContain("Execution span")
+        const bannerText = Helpers.byTestId(container, "warehouse-success-banner").textContent ?? ""
+        expect(bannerText).toContain("Wagen CART-101 freigegeben")
+        expect(bannerText).toContain("6 Positionen geleert")
+        expect(bannerText).not.toContain("picks cleared")
       })
     )
 
@@ -491,7 +449,7 @@ describe("/warehouse Scanner Command Console", () => {
         expect(banner.textContent).not.toContain("10.0.42.9")
         expect(banner.textContent).not.toContain("ECONNREFUSED")
 
-        // Block dialog failure renders inline error banner with non-zero Ref trace badge while preserving dialog.
+        // Block dialog failure renders inline error banner without DOM trace badge while preserving dialog.
         Helpers.click(Helpers.byTestId(container, "block-cart-101"))
         yield* Helpers.settleFrames
         Helpers.click(Helpers.byTestId(container, "block-dialog-submit"))
@@ -501,9 +459,7 @@ describe("/warehouse Scanner Command Console", () => {
         expect(Helpers.byTestId(dialogPopup, "command-error-banner").textContent).toContain(
           "Warehouse RPC transport error: please check connectivity and retry."
         )
-        const dialogTraceRef = Helpers.byTestId(dialogPopup, "command-trace-ref").textContent ?? ""
-        expect(dialogTraceRef).toMatch(/^Ref [0-9a-f]{8}$/i)
-        expect(dialogTraceRef).not.toBe("Ref 00000000")
+        expect(dialogPopup.querySelector('[data-testid="command-trace-ref"]')).toBeNull()
       }).pipe(
         Effect.provide(
           TestHost.layer().pipe(

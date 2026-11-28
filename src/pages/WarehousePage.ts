@@ -11,7 +11,6 @@ import * as WarehouseDialogs from "../warehouse/components/WarehouseDialogs.ts"
 import * as Warehouse from "../warehouse/domain/Warehouse.ts"
 import * as GetWarehouseCarts from "../warehouse/queries/GetWarehouseCarts.ts"
 import * as WarehouseState from "../warehouse/WarehouseState.ts"
-import * as CommandTrace from "../workflow/CommandTrace.ts"
 
 /** Marker proving the Warehouse route lands in its own lazy chunk (see scripts/verify-bundles.ts). */
 const WAREHOUSE_PAGE_CHUNK = "SENTINEL:warehouse-page"
@@ -46,64 +45,6 @@ const cartStatusLabel = (t: I18n.TranslateFn, status: Warehouse.CartStatus): str
 
 const toggleButtonClass =
   "inline-flex cursor-pointer items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100 data-[pressed]:border-sky-600 data-[pressed]:bg-sky-50 data-[pressed]:text-sky-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:data-[pressed]:border-sky-400 dark:data-[pressed]:bg-sky-950/40 dark:data-[pressed]:text-sky-200"
-
-const renderTracePanel = (
-  h: Html.H<WarehouseState.WarehouseMsg>,
-  model: WarehouseState.WarehouseModel,
-  t: I18n.TranslateFn
-) => {
-  const unified = CommandTrace.sharesTrace(model.lastOriginSpan, model.lastExecutionSpan)
-  return h.div
-    .class(`${Design.ui.card} flex flex-col gap-1.5`)
-    .attr("data-testid", "warehouse-trace-panel")
-    .children(
-      h.div
-        .class("flex flex-wrap items-center justify-between gap-2")
-        .children(
-          h.h2.class("text-sm font-semibold").children(t("warehouse.tracePanelTitle")),
-          unified
-            ? h.span
-                .class(
-                  "rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                )
-                .attr("data-testid", "trace-unified-badge")
-                .children(t("warehouse.traceUnifiedBadge"))
-            : undefined
-        ),
-      model.lastOriginSpan === null && model.lastExecutionSpan === null
-        ? h.p.class(Design.ui.muted).children(t("warehouse.traceEmpty"))
-        : h.div.class("flex flex-col gap-1 font-mono text-xs text-neutral-600 dark:text-neutral-400").children(
-            model.lastOriginSpan === null
-              ? undefined
-              : h.div
-                  .attrs({
-                    "data-testid": "trace-origin-span",
-                    "data-trace-id": model.lastOriginSpan.traceId,
-                    "data-span-id": model.lastOriginSpan.spanId
-                  })
-                  .children(
-                    t("warehouse.traceOriginLabel", {
-                      traceId: model.lastOriginSpan.traceId,
-                      spanId: model.lastOriginSpan.spanId
-                    })
-                  ),
-            model.lastExecutionSpan === null
-              ? undefined
-              : h.div
-                  .attrs({
-                    "data-testid": "trace-exec-span",
-                    "data-trace-id": model.lastExecutionSpan.traceId,
-                    "data-span-id": model.lastExecutionSpan.spanId
-                  })
-                  .children(
-                    t("warehouse.traceExecLabel", {
-                      traceId: model.lastExecutionSpan.traceId,
-                      spanId: model.lastExecutionSpan.spanId
-                    })
-                  )
-          )
-    )
-}
 
 const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
   init: WarehouseState.initWarehouseModel,
@@ -191,8 +132,6 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
         model.flow._tag === "Failed"
           ? CommandResult.commandErrorBanner(h, {
               title: Warehouse.describeWarehouseFailure(t, model.flow.error),
-              span: model.flow.failureSpan ?? model.flow.originSpan,
-              traceRefLabel: (traceId) => t("common.traceRef", { traceId }),
               retryLabel: t("common.retry"),
               dismissLabel: t("common.dismiss"),
               testId: "warehouse-error-banner",
@@ -310,7 +249,6 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
                   )
               ),
 
-        renderTracePanel(h, model, t),
         ...WarehouseDialogs.renderWarehouseDialogs(h, model, blockForm, blockDerived, i18n)
       )
   }

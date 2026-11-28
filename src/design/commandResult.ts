@@ -1,8 +1,6 @@
-import type { Command } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Button, Progress } from "@effect/ui-kit"
 import * as Design from "./classes.ts"
-import * as CommandTrace from "../workflow/CommandTrace.ts"
 
 export interface CommandButtonOptions<M> {
   readonly label: string
@@ -41,8 +39,6 @@ export const commandButton = <M>(h: Html.H<M>, options: CommandButtonOptions<M>)
 
 export interface CommandErrorBannerOptions<M> {
   readonly title: string
-  readonly span?: Command.SpanContext | null | undefined
-  readonly traceRefLabel?: ((traceId: string) => string) | undefined
   readonly retryLabel?: string | undefined
   readonly dismissLabel?: string | undefined
   readonly testId?: string | undefined
@@ -51,28 +47,16 @@ export interface CommandErrorBannerOptions<M> {
 }
 
 /**
- * Inline `role="alert"` error banner for Command failures with optional OTel trace
- * reference badge, retry trigger, and dismiss action (never a transient toast).
+ * Inline `role="alert"` error banner for Command failures with optional retry
+ * trigger and dismiss action (never a transient toast).
  */
-export const commandErrorBanner = <M>(h: Html.H<M>, options: CommandErrorBannerOptions<M>) => {
-  const shortRef = CommandTrace.shortTraceRef(options.span)
-  const formatTrace = options.traceRefLabel ?? ((traceId: string) => `Ref ${traceId}`)
-  return h.div
+export const commandErrorBanner = <M>(h: Html.H<M>, options: CommandErrorBannerOptions<M>) =>
+  h.div
     .key(options.testId ?? "command-error-banner")
     .class(`${Design.ui.cardError} flex flex-wrap items-center justify-between gap-3`)
     .attrs({ role: "alert", "data-testid": options.testId ?? "command-error-banner" })
     .children(
-      h.div
-        .class("flex flex-col gap-1")
-        .children(
-          h.p.class("text-sm font-medium text-red-800 dark:text-red-300").children(options.title),
-          shortRef === undefined
-            ? undefined
-            : h.span
-                .class("font-mono text-xs text-red-700/80 dark:text-red-400")
-                .attr("data-testid", "command-trace-ref")
-                .children(formatTrace(shortRef))
-        ),
+      h.p.class("text-sm font-medium text-red-800 dark:text-red-300").children(options.title),
       options.onRetry === undefined && options.onDismiss === undefined
         ? undefined
         : h.div.class(Design.ui.row).children(
@@ -90,7 +74,6 @@ export const commandErrorBanner = <M>(h: Html.H<M>, options: CommandErrorBannerO
                   .children(options.dismissLabel ?? "Dismiss")
           )
     )
-}
 
 export interface CommandProgressPanelOptions<M> {
   readonly label: string

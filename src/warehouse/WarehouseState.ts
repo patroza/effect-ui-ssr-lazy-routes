@@ -5,7 +5,6 @@ import { Effect, Schema } from "effect"
 import type * as SchemaForm from "../form/SchemaForm.ts"
 import * as I18n from "../i18n/I18n.ts"
 import * as CommandFlow from "../workflow/CommandFlow.ts"
-import * as CommandTrace from "../workflow/CommandTrace.ts"
 import * as WarehouseCommands from "./commands/WarehouseCommands.ts"
 import * as Warehouse from "./domain/Warehouse.ts"
 import * as GetWarehouseCarts from "./queries/GetWarehouseCarts.ts"
@@ -72,26 +71,22 @@ const BlockDialogState = Schema.Struct({
   cartCode: Schema.String,
   form: BlockDraftSchema,
   submitting: Schema.Boolean,
-  failure: Schema.NullOr(Warehouse.WarehouseDomainError),
-  failureSpan: Schema.NullOr(Command.SpanContext)
+  failure: Schema.NullOr(Warehouse.WarehouseDomainError)
 })
 
 const ReleaseAlertState = Schema.Struct({
   preflight: Warehouse.PreflightReleaseResult,
-  originSpan: Schema.NullOr(Command.SpanContext),
   submitting: Schema.Boolean
 })
 
 const DispatchModalState = Schema.Struct({
   preflight: Warehouse.PreflightDispatchResult,
   auditNote: Schema.String,
-  noteError: Schema.Boolean,
-  originSpan: Schema.NullOr(Command.SpanContext)
+  noteError: Schema.Boolean
 })
 
 const SessionPromptState = Schema.Struct({
   pending: PendingRetryAction,
-  originSpan: Schema.NullOr(Command.SpanContext),
   refreshing: Schema.Boolean
 })
 
@@ -110,9 +105,7 @@ const WarehouseModelSchema = Schema.Struct({
       action: Schema.Literals(["release", "dispatch"])
     })
   ),
-  flow: WarehouseFlow.State,
-  lastOriginSpan: Schema.NullOr(Command.SpanContext),
-  lastExecutionSpan: Schema.NullOr(Command.SpanContext)
+  flow: WarehouseFlow.State
 })
 export type WarehouseModel = typeof WarehouseModelSchema.Type
 
@@ -124,8 +117,7 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   ClickedUnblock: { cartId: Schema.String, cartCode: Schema.String },
   SucceededUnblock: {
     cartId: Schema.String,
-    cartCode: Schema.String,
-    span: Schema.NullOr(Command.SpanContext)
+    cartCode: Schema.String
   },
   ClickedOpenBlockDialog: { cartId: Schema.String, cartCode: Schema.String },
   ChangedBlockReason: { reason: Warehouse.BlockReason },
@@ -135,25 +127,21 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   SubmittedBlockForm: {},
   SucceededBlock: {
     cartCode: Schema.String,
-    reason: Warehouse.BlockReason,
-    span: Schema.NullOr(Command.SpanContext)
+    reason: Warehouse.BlockReason
   },
   ClickedReleaseCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightRelease: {
-    preflight: Warehouse.PreflightReleaseResult,
-    span: Schema.NullOr(Command.SpanContext)
+    preflight: Warehouse.PreflightReleaseResult
   },
   RequestedCloseReleaseAlert: {},
   ConfirmedReleaseCart: {},
   SucceededRelease: {
     cartCode: Schema.String,
-    clearedPicks: Schema.Finite,
-    span: Schema.NullOr(Command.SpanContext)
+    clearedPicks: Schema.Finite
   },
   ClickedDispatchCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightDispatch: {
-    preflight: Warehouse.PreflightDispatchResult,
-    span: Schema.NullOr(Command.SpanContext)
+    preflight: Warehouse.PreflightDispatchResult
   },
   ChangedDispatchAuditNote: { note: Schema.String },
   RequestedCloseDispatchModal: {},
@@ -164,25 +152,22 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
     step: Warehouse.DispatchStepKey,
     completed: Schema.Finite,
     total: Schema.Finite,
-    batchId: Schema.NullOr(Schema.String),
-    span: Schema.NullOr(Command.SpanContext)
+    batchId: Schema.NullOr(Schema.String)
   },
   ClickedCancelDispatch: { cartId: Schema.String },
   FailedAction: {
     retry: PendingRetryAction,
     intent: WorkflowIntent,
     error: Warehouse.WarehouseDomainError,
-    failureSpan: Schema.NullOr(Command.SpanContext),
     fromBlockDialog: Schema.Boolean
   },
   ClickedRetryLastError: {},
   ClickedDismissBanner: {},
   RequestedCloseSessionPrompt: {},
   ConfirmedSessionRefresh: {},
-  SucceededSessionRefresh: { span: Schema.NullOr(Command.SpanContext) },
+  SucceededSessionRefresh: {},
   FailedSessionRefresh: {
-    error: Warehouse.WarehouseDomainError,
-    failureSpan: Schema.NullOr(Command.SpanContext)
+    error: Warehouse.WarehouseDomainError
   }
 })
 export type WarehouseMsg = typeof WarehouseMessage.Type
@@ -215,16 +200,14 @@ const issuePendingAction = (
   options: {
     readonly simulateConflict: boolean
     readonly simulateExpired: boolean
-    readonly parentSpan: Command.SpanContext | null
   }
 ) => {
   const intent = intentOfAction(action)
-  const onFailure = (error: Warehouse.WarehouseDomainError, span: Command.SpanContext, fromBlockDialog = false) =>
+  const onFailure = (error: Warehouse.WarehouseDomainError, fromBlockDialog = false) =>
     WarehouseMessage.FailedAction({
       retry: action,
       intent,
       error,
-      failureSpan: CommandTrace.normalizeSpan(span),
       fromBlockDialog
     })
 
@@ -235,16 +218,14 @@ const issuePendingAction = (
         simulateConflict: options.simulateConflict,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.afterRefetch("2 seconds"),
         Command.match({
-          onSuccess: (value, span) =>
+          onSuccess: (value) =>
             WarehouseMessage.SucceededUnblock({
               cartId: value.id,
-              cartCode: value.code,
-              span: CommandTrace.normalizeSpan(span)
+              cartCode: value.code
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
     case "RetryBlock":
@@ -254,15 +235,13 @@ const issuePendingAction = (
         note: action.note,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: (value, span) =>
+          onSuccess: (value) =>
             WarehouseMessage.SucceededBlock({
               cartCode: value.code,
-              reason: action.reason,
-              span: CommandTrace.normalizeSpan(span)
+              reason: action.reason
             }),
-          onFailure: (error, span) => onFailure(error, span, true)
+          onFailure: (error) => onFailure(error, true)
         })
       )
     case "RetryPreflightRelease":
@@ -270,14 +249,12 @@ const issuePendingAction = (
         cartId: action.cartId,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: (preflight, span) =>
+          onSuccess: (preflight) =>
             WarehouseMessage.SucceededPreflightRelease({
-              preflight,
-              span: CommandTrace.normalizeSpan(span)
+              preflight
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
     case "RetryRelease":
@@ -285,15 +262,13 @@ const issuePendingAction = (
         cartId: action.preflight.cartId,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: (value, span) =>
+          onSuccess: (value) =>
             WarehouseMessage.SucceededRelease({
               cartCode: value.cart.code,
-              clearedPicks: value.clearedPicks,
-              span: CommandTrace.normalizeSpan(span)
+              clearedPicks: value.clearedPicks
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
     case "RetryPreflightDispatch":
@@ -302,14 +277,12 @@ const issuePendingAction = (
         simulateConflict: options.simulateConflict,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: (preflight, span) =>
+          onSuccess: (preflight) =>
             WarehouseMessage.SucceededPreflightDispatch({
-              preflight,
-              span: CommandTrace.normalizeSpan(span)
+              preflight
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
     case "RetryDispatchStream":
@@ -318,19 +291,17 @@ const issuePendingAction = (
         auditNote: action.auditNote,
         simulateExpired: options.simulateExpired
       }).pipe(
-        Command.withParentSpan(options.parentSpan),
         Command.match({
-          onSuccess: (value, span) =>
+          onSuccess: (value) =>
             WarehouseMessage.ProgressedDispatch({
               cartId: action.preflight.cartId,
               cartCode: action.preflight.cartCode,
               step: value.step,
               completed: value.completed,
               total: value.total,
-              batchId: value.batchId,
-              span: CommandTrace.normalizeSpan(span)
+              batchId: value.batchId
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
   }
@@ -367,9 +338,7 @@ export const initWarehouseModel = WarehouseConsoleSpec.init(() => ({
   sessionPrompt: null,
   lastRetry: null,
   preparing: null,
-  flow: WarehouseFlow.idle,
-  lastOriginSpan: null,
-  lastExecutionSpan: null
+  flow: WarehouseFlow.idle
 }))
 
 export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => {
@@ -416,37 +385,25 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
   const startPendingAction = (
     action: PendingRetryAction,
-    parentSpan: Command.SpanContext | null,
     overrides?: {
       readonly simulateExpired?: boolean
       readonly clearSessionPrompt?: boolean
-      readonly nextOriginSpan?: Command.SpanContext | null
       readonly blockFormSubmitted?: SchemaForm.FormState<Warehouse.BlockCartFormValues>
     }
   ) => {
     const model = $.model
     const intent = intentOfAction(action)
-    const isFreshAction =
-      parentSpan === null && overrides?.clearSessionPrompt !== true && overrides?.nextOriginSpan === undefined
-    const extraEvolve = {
-      ...(overrides?.clearSessionPrompt === true ? { sessionPrompt: null } : {}),
-      ...(isFreshAction
-        ? { lastOriginSpan: null, lastExecutionSpan: null }
-        : overrides?.nextOriginSpan !== undefined
-          ? { lastOriginSpan: overrides.nextOriginSpan }
-          : {})
-    }
+    const extraEvolve = overrides?.clearSessionPrompt === true ? { sessionPrompt: null } : {}
     const effect = issuePendingAction(action, {
       simulateConflict: model.simCheckoutConflict,
-      simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired,
-      parentSpan
+      simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired
     })
     switch (action._tag) {
       case "RetryUnblock":
         return $.evolve({
           ...extraEvolve,
           lastRetry: action,
-          flow: WarehouseFlow.start(model.flow, intent, parentSpan, null)
+          flow: WarehouseFlow.start(model.flow, intent, null)
         }).run(effect)
       case "RetryBlock": {
         const blockDialog =
@@ -456,14 +413,13 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
                 ...model.blockDialog,
                 ...(overrides?.blockFormSubmitted === undefined ? {} : { form: overrides.blockFormSubmitted }),
                 submitting: true,
-                failure: null,
-                failureSpan: null
+                failure: null
               }
         return $.evolve({
           ...extraEvolve,
           blockDialog,
           lastRetry: action,
-          flow: blockDialog === null ? WarehouseFlow.start(model.flow, intent, parentSpan, null) : model.flow
+          flow: blockDialog === null ? WarehouseFlow.start(model.flow, intent, null) : model.flow
         }).run(effect)
       }
       case "RetryPreflightRelease":
@@ -482,10 +438,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           ...extraEvolve,
           releaseAlert: model.releaseAlert === null ? null : { ...model.releaseAlert, submitting: true },
           lastRetry: action,
-          flow: WarehouseFlow.start(model.flow, intent, parentSpan, null)
+          flow: WarehouseFlow.start(model.flow, intent, null)
         }).run(effect)
       case "RetryDispatchStream": {
-        const flow = WarehouseFlow.start(model.flow, intent, parentSpan, {
+        const flow = WarehouseFlow.start(model.flow, intent, {
           cartId: action.preflight.cartId,
           cartCode: action.preflight.cartCode,
           step: "validate",
@@ -513,21 +469,15 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ToggledOptInToasts: () => $.evolve({ toastsEnabled: !$.model.toastsEnabled }),
     ClickedRefreshCarts: () => $.run(RefreshCarts.make()),
 
-    ClickedUnblock: ({ cartId, cartCode }) => startPendingAction({ _tag: "RetryUnblock", cartId, cartCode }, null),
+    ClickedUnblock: ({ cartId, cartCode }) => startPendingAction({ _tag: "RetryUnblock", cartId, cartCode }),
 
-    SucceededUnblock: ({ cartId, cartCode, span }) => {
+    SucceededUnblock: ({ cartId, cartCode }) => {
       const description = t("warehouse.successUnblock", { cartCode })
-      const nextFlow = WarehouseFlow.succeeded(
-        $.model.flow,
-        { _tag: "Unblock", cartId, cartCode },
-        { message: description },
-        span
-      )
+      const nextFlow = WarehouseFlow.succeeded({ _tag: "Unblock", cartId, cartCode }, { message: description })
       return sendToast(
         $.evolve({
           flow: nextFlow,
-          lastRetry: null,
-          lastExecutionSpan: span ?? $.model.lastExecutionSpan
+          lastRetry: null
         }),
         `unblock-${cartId}`,
         t("warehouse.toastActionSuccess"),
@@ -543,8 +493,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           cartCode,
           form: blockForm.init(Warehouse.defaultBlockCartFormValues),
           submitting: false,
-          failure: null,
-          failureSpan: null
+          failure: null
         }
       }),
 
@@ -552,16 +501,14 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       updateBlockDialog((dialog) => ({
         ...dialog,
         form: blockForm.update(dialog.form, "reason", (v) => ({ ...v, reason })),
-        failure: null,
-        failureSpan: null
+        failure: null
       })),
 
     ChangedBlockNote: ({ note }) =>
       updateBlockDialog((dialog) => ({
         ...dialog,
         form: blockForm.update(dialog.form, "note", (v) => ({ ...v, note })),
-        failure: null,
-        failureSpan: null
+        failure: null
       })),
 
     BlurredBlockField: ({ path }) =>
@@ -589,27 +536,20 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           reason: derived.decoded.value.reason,
           note: derived.decoded.value.note
         },
-        null,
         { blockFormSubmitted: submitted }
       )
     },
 
-    SucceededBlock: ({ cartCode, reason, span }) => {
+    SucceededBlock: ({ cartCode, reason }) => {
       const cartId = $.model.blockDialog?.cartId ?? "cart"
       const reasonLabel = Warehouse.blockReasonLabel(t, reason)
       const description = t("warehouse.successBlock", { cartCode, reason: reasonLabel })
-      const nextFlow = WarehouseFlow.succeeded(
-        $.model.flow,
-        { _tag: "Block", cartId, cartCode },
-        { message: description },
-        span
-      )
+      const nextFlow = WarehouseFlow.succeeded({ _tag: "Block", cartId, cartCode }, { message: description })
       return sendToast(
         $.evolve({
           blockDialog: null,
           flow: nextFlow,
-          lastRetry: null,
-          lastExecutionSpan: span ?? $.model.lastExecutionSpan
+          lastRetry: null
         }),
         `block-${cartId}`,
         t("warehouse.toastActionSuccess"),
@@ -619,17 +559,14 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedReleaseCart: ({ cartId, cartCode }) =>
-      startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }, null),
+      startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }),
 
-    SucceededPreflightRelease: ({ preflight, span }) =>
+    SucceededPreflightRelease: ({ preflight }) =>
       $.evolve({
         preparing: null,
         lastRetry: null,
-        lastOriginSpan: span ?? $.model.lastOriginSpan,
-        lastExecutionSpan: null,
         releaseAlert: {
           preflight,
-          originSpan: span,
           submitting: false
         }
       }),
@@ -640,24 +577,18 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ConfirmedReleaseCart: () => {
       const alert = $.model.releaseAlert
       if (alert === null || alert.submitting) return $.model
-      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight }, alert.originSpan)
+      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight })
     },
 
-    SucceededRelease: ({ cartCode, clearedPicks, span }) => {
+    SucceededRelease: ({ cartCode, clearedPicks }) => {
       const cartId = $.model.releaseAlert?.preflight.cartId ?? "cart"
       const description = t("warehouse.successRelease", { cartCode, clearedPicks })
-      const nextFlow = WarehouseFlow.succeeded(
-        $.model.flow,
-        { _tag: "Release", cartId, cartCode },
-        { message: description },
-        span
-      )
+      const nextFlow = WarehouseFlow.succeeded({ _tag: "Release", cartId, cartCode }, { message: description })
       return sendToast(
         $.evolve({
           releaseAlert: null,
           lastRetry: null,
-          flow: nextFlow,
-          lastExecutionSpan: span ?? $.model.lastExecutionSpan
+          flow: nextFlow
         }),
         `release-${cartId}`,
         t("warehouse.toastActionSuccess"),
@@ -667,19 +598,16 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedDispatchCart: ({ cartId, cartCode }) =>
-      startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }, null),
+      startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }),
 
-    SucceededPreflightDispatch: ({ preflight, span }) =>
+    SucceededPreflightDispatch: ({ preflight }) =>
       $.evolve({
         preparing: null,
         lastRetry: null,
-        lastOriginSpan: span ?? $.model.lastOriginSpan,
-        lastExecutionSpan: null,
         dispatchModal: {
           preflight,
           auditNote: "",
-          noteError: false,
-          originSpan: span
+          noteError: false
         }
       }),
 
@@ -704,30 +632,21 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           dispatchModal: { ...modal, noteError: true }
         })
       }
-      return startPendingAction(
-        {
-          _tag: "RetryDispatchStream",
-          preflight: modal.preflight,
-          auditNote: modal.auditNote
-        },
-        modal.originSpan
-      )
+      return startPendingAction({
+        _tag: "RetryDispatchStream",
+        preflight: modal.preflight,
+        auditNote: modal.auditNote
+      })
     },
 
-    ProgressedDispatch: ({ cartId, cartCode, step, completed, total, batchId, span }) => {
+    ProgressedDispatch: ({ cartId, cartCode, step, completed, total, batchId }) => {
       if (step === "erp" && batchId !== null) {
         const message = t("warehouse.successDispatch", { batchId, cartCode })
-        const nextFlow = WarehouseFlow.succeeded(
-          $.model.flow,
-          { _tag: "Dispatch", cartId, cartCode },
-          { message },
-          span
-        )
+        const nextFlow = WarehouseFlow.succeeded({ _tag: "Dispatch", cartId, cartCode }, { message })
         return sendToast(
           $.evolve({
             flow: nextFlow,
-            lastRetry: null,
-            lastExecutionSpan: span ?? $.model.lastExecutionSpan
+            lastRetry: null
           }),
           dispatchToastId(cartId),
           t("warehouse.toastDispatchSuccess", { batchId }),
@@ -742,8 +661,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           step,
           completed,
           total
-        }),
-        lastExecutionSpan: span ?? $.model.lastExecutionSpan
+        })
       })
     },
 
@@ -751,7 +669,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       const intent: WorkflowIntent =
         $.model.flow._tag === "Running" ? $.model.flow.intent : { _tag: "Dispatch", cartId, cartCode: cartId }
       const next = $.evolve({
-        flow: WarehouseFlow.succeeded($.model.flow, intent, { message: t("warehouse.bannerCancelled") }, null),
+        flow: WarehouseFlow.succeeded(intent, { message: t("warehouse.bannerCancelled") }),
         lastRetry: null
       }).run(Command.interrupt(WarehouseCommands.DispatchCartBatch, { cartId }))
       return $.model.toastsEnabled
@@ -759,8 +677,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         : next
     },
 
-    FailedAction: ({ retry, intent, error, failureSpan, fromBlockDialog }) => {
-      const pausedOrigin = failureSpan ?? $.model.lastOriginSpan
+    FailedAction: ({ retry, intent, error, fromBlockDialog }) => {
       if (error._tag === "SessionExpiredError") {
         const paused = $.evolve({
           preparing: null,
@@ -769,11 +686,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           flow: WarehouseFlow.idle,
           sessionPrompt: {
             pending: retry,
-            originSpan: pausedOrigin,
             refreshing: false
-          },
-          lastOriginSpan: $.model.lastOriginSpan ?? failureSpan,
-          lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
+          }
         })
         return intent._tag === "Dispatch" && $.model.toastsEnabled
           ? paused.send(ToastProvider, { _tag: "RequestedClose", id: dispatchToastId(intent.cartId) })
@@ -787,10 +701,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
             blockDialog: {
               ...$.model.blockDialog,
               submitting: false,
-              failure: error,
-              failureSpan
-            },
-            lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
+              failure: error
+            }
           }),
           `action-error-${intent.cartId}`,
           t("warehouse.toastActionError"),
@@ -801,16 +713,13 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
       const nextFlow = WarehouseFlow.failed($.model.flow, {
         intent,
-        error,
-        originSpan: $.model.flow._tag === "Running" ? $.model.flow.originSpan : pausedOrigin,
-        failureSpan
+        error
       })
       const nextStep = $.evolve({
         preparing: null,
         releaseAlert: null,
         flow: nextFlow,
-        lastRetry: retry,
-        lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
+        lastRetry: retry
       })
 
       if (retry._tag === "RetryDispatchStream") {
@@ -840,8 +749,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ClickedRetryLastError: () => {
       const retry = $.model.lastRetry
       if (retry === null) return $.model
-      const parentSpan = $.model.flow._tag === "Failed" ? ($.model.flow.failureSpan ?? $.model.flow.originSpan) : null
-      return startPendingAction(retry, parentSpan)
+      return startPendingAction(retry)
     },
 
     ClickedDismissBanner: () => $.evolve({ flow: WarehouseFlow.dismiss(), lastRetry: null }),
@@ -853,9 +761,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         sessionPrompt: null,
         flow: WarehouseFlow.failed($.model.flow, {
           intent: intentOfAction(prompt.pending),
-          error: new Warehouse.SessionExpiredError({ action: t("warehouse.sessionDialogDeclined") }),
-          originSpan: prompt.originSpan,
-          failureSpan: prompt.originSpan
+          error: new Warehouse.SessionExpiredError({ action: t("warehouse.sessionDialogDeclined") })
         })
       })
     },
@@ -868,29 +774,24 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         sessionPrompt: { ...prompt, refreshing: true }
       }).run(
         WarehouseCommands.RefreshSession.make().pipe(
-          Command.withParentSpan(prompt.originSpan),
           Command.match({
-            onSuccess: (_result, span) =>
-              WarehouseMessage.SucceededSessionRefresh({ span: CommandTrace.normalizeSpan(span) }),
-            onFailure: (error, span) =>
-              WarehouseMessage.FailedSessionRefresh({ error, failureSpan: CommandTrace.normalizeSpan(span) })
+            onSuccess: () => WarehouseMessage.SucceededSessionRefresh(),
+            onFailure: (error) => WarehouseMessage.FailedSessionRefresh({ error })
           })
         )
       )
     },
 
-    SucceededSessionRefresh: ({ span }) => {
+    SucceededSessionRefresh: () => {
       const prompt = $.model.sessionPrompt
       if (prompt === null) return $.model
-      const nextParent = span ?? prompt.originSpan
-      return startPendingAction(prompt.pending, nextParent, {
+      return startPendingAction(prompt.pending, {
         simulateExpired: false,
-        clearSessionPrompt: true,
-        nextOriginSpan: $.model.lastOriginSpan ?? prompt.originSpan ?? nextParent
+        clearSessionPrompt: true
       })
     },
 
-    FailedSessionRefresh: ({ error, failureSpan }) => {
+    FailedSessionRefresh: ({ error }) => {
       const prompt = $.model.sessionPrompt
       return $.evolve({
         sessionPrompt: null,
@@ -899,11 +800,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
             prompt === null
               ? { _tag: "Unblock", cartId: "session", cartCode: "session" }
               : intentOfAction(prompt.pending),
-          error,
-          originSpan: prompt?.originSpan ?? null,
-          failureSpan
-        }),
-        lastExecutionSpan: failureSpan ?? $.model.lastExecutionSpan
+          error
+        })
       })
     }
   })
