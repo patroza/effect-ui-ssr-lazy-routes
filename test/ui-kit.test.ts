@@ -340,7 +340,7 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         yield* Helpers.settleFrames
         expect(before.button.getAttribute("aria-pressed")).toBe("true")
         expect(before.button.hasAttribute("data-pressed")).toBe(true)
-        expect(before.button.textContent).toBe("Remove from compare")
+        expect(before.button.textContent).toBe("Compare")
         expect(Helpers.text(container, '[data-testid="products-compared"]')).toBe("Comparing 1 product(s)")
 
         // Reverse state: toggle compare back off.

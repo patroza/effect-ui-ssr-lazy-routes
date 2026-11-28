@@ -51,7 +51,6 @@ export const catalog: MessageCatalog = {
   "products.searching": "Searching…",
   "products.loadErrorTitle": "Couldn't load products",
   "products.compare": "Compare",
-  "products.removeFromCompare": "Remove from compare",
   "products.emptyStatus": "No products match your search.",
   "products.countStatus": "{count} product(s).",
   "productDetail.pageTitleFallback": "Product",

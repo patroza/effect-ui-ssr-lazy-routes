@@ -59,10 +59,8 @@ const renderProductResults = (
                 props: { pressed: compared.includes(product.id) },
                 onToggle: () => ProductsPageMessage.ToggledCompare({ id: product.id })
               })
-                .class(
-                  `${Design.ui.button} data-[pressed]:border-neutral-900 data-[pressed]:bg-neutral-900 data-[pressed]:text-white dark:data-[pressed]:border-neutral-100 dark:data-[pressed]:bg-neutral-100 dark:data-[pressed]:text-neutral-900`
-                )
-                .children(compared.includes(product.id) ? t("products.removeFromCompare") : t("products.compare"))
+                .class(Design.ui.button)
+                .children(t("products.compare"))
             )
         )
       ),

@@ -99,7 +99,7 @@ const pageOnlyFramework: ReadonlyArray<readonly [needle: string, label: string]>
   ["data-parent", "ui-kit Checkbox"],
   ["Button: the element already handles click", "ui-kit Button"],
   ["Input: the element already handles input", "ui-kit Input"],
-  ["data-pressed", "ui-kit Toggle"],
+  ["Toggle: the element already handles click", "ui-kit Toggle"],
   ["[role=radiogroup]", "ui-kit RadioGroup"]
 ]
 // Imported by exactly the Products and ProductDetail chunks: one shared chunk, never the entry.

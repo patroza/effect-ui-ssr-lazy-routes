@@ -451,6 +451,27 @@ describe("/warehouse Scanner Command Console", () => {
         expect(damage.hasAttribute("data-unchecked")).toBe(true)
         expect(damage.getAttribute("tabindex")).toBe("-1")
         expect(document.activeElement).toBe(maintenance)
+
+        // Closing after picking "damage" and reopening resets selection cleanly back to "maintenance".
+        Helpers.click(damage)
+        yield* Helpers.settleFrames
+        expect(damage.getAttribute("aria-checked")).toBe("true")
+
+        Helpers.click(Helpers.byTestId(popup, "block-dialog-cancel"))
+        yield* Helpers.settleFrames
+        expect(container.querySelector('[data-testid="block-dialog-popup"]')).toBeNull()
+
+        Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+        yield* Helpers.settleFrames
+        const reopenedPopup = Helpers.byTestId(container, "block-dialog-popup")
+        const reopenedMaintenance = Helpers.byTestId(reopenedPopup, "block-reason-maintenance")
+        const reopenedDamage = Helpers.byTestId(reopenedPopup, "block-reason-damage")
+        expect(reopenedMaintenance.getAttribute("aria-checked")).toBe("true")
+        expect(reopenedMaintenance.hasAttribute("data-checked")).toBe(true)
+        expect(reopenedMaintenance.getAttribute("tabindex")).toBe("0")
+        expect(reopenedDamage.getAttribute("aria-checked")).toBe("false")
+        expect(reopenedDamage.hasAttribute("data-unchecked")).toBe(true)
+        expect(reopenedDamage.getAttribute("tabindex")).toBe("-1")
       })
     )
   })

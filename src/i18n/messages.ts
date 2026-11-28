@@ -70,7 +70,6 @@ export const MESSAGE_KEYS = [
   "products.searching",
   "products.loadErrorTitle",
   "products.compare",
-  "products.removeFromCompare",
   "products.emptyStatus",
   "products.countStatus",
   "productDetail.pageTitleFallback",
