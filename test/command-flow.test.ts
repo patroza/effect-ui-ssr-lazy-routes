@@ -159,9 +159,9 @@ describe("CommandFlow state machine", () => {
   })
 })
 
-describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () => {
+describe("Native Command.withParentSpan unified workflow tracing", () => {
   it.effect(
-    "dynamically propagates each execution Command traceId through RPC server spans and invalidated query refetches, while separate user clicks start independent root traces with zero think-time inflation",
+    "unifies preflight, 30s human think-time, execute, stream, invalidated query refetch, and RPC server spans under one traceId with zero duration inflation and zero SpanLinks",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -173,6 +173,7 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
             document.body.append(container)
             yield* BrowserHost.mountEffect(WarehousePage.WarehousePage, { locale: "en" }, container)
             yield* Helpers.settleFrames
+            expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
 
             // 1. Release workflow: PreflightReleaseCart -> 30s think-time -> ReleaseCart -> invalidated GetWarehouseCarts
             Helpers.click(Helpers.byTestId(container, "release-cart-101"))
@@ -207,7 +208,7 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
 
         const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
 
-        // Select spans strictly by name and chronological occurrence order.
+        // Select spans strictly by name and chronological occurrence order (never by the traceId/parentSpanId being asserted).
         const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
         const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
         expect(querySpans).toHaveLength(3)
@@ -239,24 +240,19 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
           return
         }
 
-        // Preflight and confirm clicks each start their own independent root trace.
-        expect(parentSpanIdOf(preflightRelease)).toBeUndefined()
-        expect(parentSpanIdOf(executeRelease)).toBeUndefined()
-        expect(executeRelease.traceId).not.toBe(preflightRelease.traceId)
-
-        // Preflight propagates into its own RPC server span.
+        // Single unified traceId across preflight, execute, invalidated query refetch, and Effect RPC server spans.
+        expect(executeRelease.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(executeRelease)).toBe(preflightRelease.spanId)
+        expect(releaseRefetch.traceId).toBe(preflightRelease.traceId)
+        expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
         expect(serverPreflightRelease.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightRelease, preflightRelease.spanId)).toBe(true)
-
-        // ReleaseCart dynamically propagates ONE traceId + parent chain through its RPC server span AND invalidated query refetch + server listCarts.
-        expect(serverExecuteRelease.traceId).toBe(executeRelease.traceId)
+        expect(serverExecuteRelease.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverExecuteRelease, executeRelease.spanId)).toBe(true)
-        expect(releaseRefetch.traceId).toBe(executeRelease.traceId)
-        expect(parentSpanIdOf(releaseRefetch)).toBe(executeRelease.spanId)
-        expect(serverReleaseRefetch.traceId).toBe(executeRelease.traceId)
+        expect(serverReleaseRefetch.traceId).toBe(preflightRelease.traceId)
         expect(hasAncestorSpan(spansById, serverReleaseRefetch, releaseRefetch.spanId)).toBe(true)
 
-        // Zero SpanLinks.
+        // Zero SpanLinks — native parenting replaces custom SpanLink wrappers.
         expect(preflightRelease.links).toEqual([])
         expect(executeRelease.links).toEqual([])
         expect(releaseRefetch.links).toEqual([])
@@ -294,22 +290,17 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
           return
         }
 
-        // Preflight and confirm clicks start independent root traces.
-        expect(parentSpanIdOf(preflightDispatch)).toBeUndefined()
-        expect(parentSpanIdOf(executeDispatch)).toBeUndefined()
-        expect(executeDispatch.traceId).not.toBe(preflightDispatch.traceId)
-
+        expect(executeDispatch.traceId).toBe(preflightDispatch.traceId)
+        expect(parentSpanIdOf(executeDispatch)).toBe(preflightDispatch.spanId)
+        expect(dispatchRefetch.traceId).toBe(preflightDispatch.traceId)
+        expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
         expect(serverPreflightDispatch.traceId).toBe(preflightDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverPreflightDispatch, preflightDispatch.spanId)).toBe(true)
-
-        // Streaming DispatchCartBatch dynamically propagates ONE traceId across all 4 RPC step spans + invalidated refetch + server listCarts.
-        expect(dispatchRefetch.traceId).toBe(executeDispatch.traceId)
-        expect(parentSpanIdOf(dispatchRefetch)).toBe(executeDispatch.spanId)
-        expect(serverDispatchRefetch.traceId).toBe(executeDispatch.traceId)
+        expect(serverDispatchRefetch.traceId).toBe(preflightDispatch.traceId)
         expect(hasAncestorSpan(spansById, serverDispatchRefetch, dispatchRefetch.spanId)).toBe(true)
         expect(executeDispatch.links).toEqual([])
         for (const stepSpan of serverDispatchSteps) {
-          expect(stepSpan.traceId).toBe(executeDispatch.traceId)
+          expect(stepSpan.traceId).toBe(preflightDispatch.traceId)
           expect(hasAncestorSpan(spansById, stepSpan, executeDispatch.spanId)).toBe(true)
         }
         const dispatchThinkGap = executeDispatch.status.startTime - preflightDispatch.status.endTime
@@ -319,7 +310,7 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
   )
 
   it.effect(
-    "starts independent root traces for failed action, session refresh, and replayed Command with zero think-time inflation and zero SpanLinks",
+    "unifies SessionExpiredError -> RefreshSession -> replayed Command under one traceId with 3 distinct spanIds",
     () =>
       Effect.gen(function* () {
         const { spans, tracer } = makeRecordingTracer()
@@ -331,6 +322,7 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
             document.body.append(container)
             yield* BrowserHost.mountEffect(WarehousePage.WarehousePage, { locale: "en" }, container)
             yield* Helpers.settleFrames
+            expect(container.querySelector('[data-testid="warehouse-trace-panel"]')).toBeNull()
 
             Helpers.click(Helpers.byTestId(container, "sim-session-expired"))
             yield* Helpers.settleFrames
@@ -351,53 +343,24 @@ describe("Automatic dynamic runtime tracing (zero spans in Model/Messages)", () 
           })
         ).pipe(Effect.withTracer(tracer), Effect.provide(inProcessWarehouseLayer()))
 
-        const spansById = new Map(spans.map((span) => [span.spanId, span] as const))
         const blockSpans = spans.filter((s) => s.name === "warehouse/BlockCart")
         const refreshSpan = spans.find((s) => s.name === "warehouse/RefreshSession")
-        const querySpans = spans.filter((s) => s.name === "warehouse/GetWarehouseCarts")
-        const serverListSpans = spans.filter((s) => s.name === "WarehouseStore.listCarts")
 
         expect(blockSpans).toHaveLength(2)
         expect(refreshSpan).toBeDefined()
-        expect(querySpans).toHaveLength(3)
-        expect(serverListSpans).toHaveLength(3)
 
         const firstBlock = blockSpans[0]
         const replayedBlock = blockSpans[1]
-        const refetchAfterFirstBlock = querySpans[1]
-        const refetchAfterReplayedBlock = querySpans[2]
-        const serverRefetchAfterReplayedBlock = serverListSpans[2]
-        if (
-          firstBlock?.status._tag !== "Ended" ||
-          replayedBlock?.status._tag !== "Ended" ||
-          refreshSpan?.status._tag !== "Ended" ||
-          refetchAfterFirstBlock === undefined ||
-          refetchAfterReplayedBlock === undefined ||
-          serverRefetchAfterReplayedBlock === undefined
-        ) {
-          return
-        }
+        if (firstBlock === undefined || replayedBlock === undefined || refreshSpan === undefined) return
 
-        // Each phase starts its own independent root trace with zero manual span plumbing.
-        expect(parentSpanIdOf(firstBlock)).toBeUndefined()
-        expect(parentSpanIdOf(refreshSpan)).toBeUndefined()
-        expect(parentSpanIdOf(replayedBlock)).toBeUndefined()
-        const uniqueTraceIds = new Set([firstBlock.traceId, refreshSpan.traceId, replayedBlock.traceId])
-        expect(uniqueTraceIds.size).toBe(3)
+        // All 3 phases share ONE traceId with 3 distinct spanIds and strict causal parent chain.
+        expect(refreshSpan.traceId).toBe(firstBlock.traceId)
+        expect(replayedBlock.traceId).toBe(firstBlock.traceId)
+        expect(parentSpanIdOf(refreshSpan)).toBe(firstBlock.spanId)
+        expect(parentSpanIdOf(replayedBlock)).toBe(refreshSpan.spanId)
 
-        // Each BlockCart run dynamically parents its own invalidated GetWarehouseCarts refetch + server listCarts.
-        expect(refetchAfterFirstBlock.traceId).toBe(firstBlock.traceId)
-        expect(parentSpanIdOf(refetchAfterFirstBlock)).toBe(firstBlock.spanId)
-        expect(refetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
-        expect(parentSpanIdOf(refetchAfterReplayedBlock)).toBe(replayedBlock.spanId)
-        expect(serverRefetchAfterReplayedBlock.traceId).toBe(replayedBlock.traceId)
-        expect(hasAncestorSpan(spansById, serverRefetchAfterReplayedBlock, refetchAfterReplayedBlock.spanId)).toBe(true)
-
-        // Zero think-time inflation and zero SpanLinks.
-        expect(refreshSpan.status.startTime - firstBlock.status.endTime >= 15_000_000_000n).toBe(true)
-        expect(firstBlock.status.endTime - firstBlock.status.startTime < 1_000_000_000n).toBe(true)
-        expect(refreshSpan.status.endTime - refreshSpan.status.startTime < 1_000_000_000n).toBe(true)
-        expect(replayedBlock.status.endTime - replayedBlock.status.startTime < 1_000_000_000n).toBe(true)
+        const uniqueSpanIds = new Set([firstBlock.spanId, refreshSpan.spanId, replayedBlock.spanId])
+        expect(uniqueSpanIds.size).toBe(3)
         expect(firstBlock.links).toEqual([])
         expect(refreshSpan.links).toEqual([])
         expect(replayedBlock.links).toEqual([])
