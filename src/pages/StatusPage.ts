@@ -1,5 +1,6 @@
 import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
+import { NavigationLinks } from "@effect/ui-kit"
 import { Effect, Schema } from "effect"
 import * as Design from "../design/classes.ts"
 import * as QueryResult from "../design/queryResult.ts"
@@ -93,28 +94,47 @@ const StatusPageNoDeps = Html.component({
   view: (h) => {
     const { t } = I18n.translatorFor(h.props.locale ?? "en")
     const mode = h.props.mode ?? "ok"
-    const modeLinks = h.nav
-      .class(Design.ui.row)
-      .attr("aria-label", t("status.scenariosAria"))
-      .children(
-        h.a
-          .class(Design.ui.link)
-          .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: {} })))
-          .attr("aria-current", mode === "ok" ? "page" : undefined)
-          .children(t("status.scenarioOk")),
-        h.span.class(Design.ui.muted).children("·"),
-        h.a
-          .class(Design.ui.link)
-          .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-ssr" } })))
-          .attr("aria-current", mode === "fail-ssr" ? "page" : undefined)
-          .children(t("status.scenarioFailSsr")),
-        h.span.class(Design.ui.muted).children("·"),
-        h.a
-          .class(Design.ui.link)
-          .attr("href", Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-refresh" } })))
-          .attr("aria-current", mode === "fail-refresh" ? "page" : undefined)
-          .children(t("status.scenarioFailRefresh"))
-      )
+    const scenarios: ReadonlyArray<{ readonly id: Status.StatusMode; readonly href: string; readonly label: string }> =
+      [
+        {
+          id: "ok",
+          href: Routes.AppRoute.print(Routes.AppRoute.Status({ search: {} })),
+          label: t("status.scenarioOk")
+        },
+        {
+          id: "fail-ssr",
+          href: Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-ssr" } })),
+          label: t("status.scenarioFailSsr")
+        },
+        {
+          id: "fail-refresh",
+          href: Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-refresh" } })),
+          label: t("status.scenarioFailRefresh")
+        }
+      ]
+    const scenarioLinkClass = `${Design.ui.link} px-2 py-0.5 text-sm data-[active]:bg-neutral-900 data-[active]:text-white data-[active]:no-underline dark:data-[active]:bg-neutral-100 dark:data-[active]:text-neutral-900`
+    const modeLinks = NavigationLinks(h, {
+      view: (nav) =>
+        nav
+          .root(h.nav.attr("aria-label", t("status.scenariosAria")).attr("data-testid", "status-scenarios-nav"))
+          .children(
+            nav.list(h.ul.class(`${Design.ui.row} list-none p-0`)).children(
+              scenarios.map((scenario) =>
+                nav.item(h.li.key(scenario.id)).children(
+                  nav
+                    .link({
+                      element: h.a
+                        .class(scenarioLinkClass)
+                        .attr("href", scenario.href)
+                        .attr("data-testid", `status-scenario-${scenario.id}`),
+                      active: mode === scenario.id
+                    })
+                    .children(scenario.label)
+                )
+              )
+            )
+          )
+    })
 
     const shell = h.section
       .attr("data-page-chunk", STATUS_PAGE_CHUNK)
