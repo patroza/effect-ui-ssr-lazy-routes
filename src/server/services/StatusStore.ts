@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Ref } from "effect"
+import type * as I18n from "../../i18n/I18n.ts"
 import * as ApiError from "../../rpc/domain/ApiError.ts"
 import type * as Status from "../../status/domain/Status.ts"
 
@@ -7,11 +8,18 @@ interface StatusState {
   readonly flakyAttempts: number
 }
 
-const baseServices: ReadonlyArray<Status.ServiceCheck> = [
-  { name: "Catalog RPC", healthy: true, latencyMs: 12 },
-  { name: "SSR Renderer", healthy: true, latencyMs: 8 },
-  { name: "Query Cache", healthy: true, latencyMs: 2 }
-]
+const servicesByLocale: Readonly<Record<I18n.AppLocale, ReadonlyArray<Status.ServiceCheck>>> = {
+  en: [
+    { name: "Catalog RPC", healthy: true, latencyMs: 12 },
+    { name: "SSR Renderer", healthy: true, latencyMs: 8 },
+    { name: "Query Cache", healthy: true, latencyMs: 2 }
+  ],
+  de: [
+    { name: "Katalog-RPC", healthy: true, latencyMs: 12 },
+    { name: "SSR-Renderer", healthy: true, latencyMs: 8 },
+    { name: "Abfrage-Cache", healthy: true, latencyMs: 2 }
+  ]
+}
 
 /**
  * `Ref`-backed demo status store for `/status` and `POST /rpc/status`.
@@ -24,10 +32,11 @@ export class StatusStore extends Context.Service<StatusStore>()(
     make: Effect.gen(function* () {
       const stateRef = yield* Ref.make<StatusState>({ revision: 0, flakyAttempts: 0 })
 
-      const check = Effect.fn("StatusStore.check")(function* (mode: Status.StatusMode) {
+      const check = Effect.fn("StatusStore.check")(function* (mode: Status.StatusMode, locale: I18n.AppLocale = "en") {
         if (mode === "fail-ssr") {
           return yield* new ApiError.ApiError({
-            message: "Status backend unavailable during SSR"
+            message:
+              locale === "de" ? "Status-Backend während SSR nicht verfügbar" : "Status backend unavailable during SSR"
           })
         }
         const next = yield* Ref.updateAndGet(stateRef, (state) => {
@@ -46,7 +55,10 @@ export class StatusStore extends Context.Service<StatusStore>()(
         })
         if (mode === "fail-refresh" && next.flakyAttempts % 2 === 0) {
           return yield* new ApiError.ApiError({
-            message: "Client refresh failed: upstream status timeout"
+            message:
+              locale === "de"
+                ? "Client-Aktualisierung fehlgeschlagen: Zeitüberschreitung beim Upstream-Status"
+                : "Client refresh failed: upstream status timeout"
           })
         }
         return {
@@ -54,9 +66,13 @@ export class StatusStore extends Context.Service<StatusStore>()(
           mode,
           note:
             mode === "fail-refresh"
-              ? "SSR succeeded; click Refresh to trigger a client refresh error"
-              : "All services healthy",
-          services: baseServices
+              ? locale === "de"
+                ? "SSR erfolgreich; auf Aktualisieren klicken, um einen Aktualisierungsfehler auszulösen"
+                : "SSR succeeded; click Refresh to trigger a client refresh error"
+              : locale === "de"
+                ? "Alle Dienste betriebsbereit"
+                : "All services healthy",
+          services: servicesByLocale[locale]
         } satisfies Status.SystemStatus
       })
 

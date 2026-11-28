@@ -3,11 +3,12 @@ import { BrowserRouter } from "@effect/ui/html"
 import { ssr } from "@effect/ui/html/testing"
 import { TestHost } from "@effect/ui/testing"
 import { Context, type Duration, Effect, Exit, Fiber, Layer, Option, Scope } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { TestClock } from "effect/testing"
 import * as App from "../src/App.ts"
 import * as Bootstrap from "../src/browser/bootstrap.ts"
 import * as State from "../src/browser/state.ts"
-import type * as I18n from "../src/i18n/I18n.ts"
+import * as I18n from "../src/i18n/I18n.ts"
 import * as Pages from "../src/pages.ts"
 import * as Routes from "../src/routes.ts"
 import type * as Assets from "../src/server/assets.ts"
@@ -105,8 +106,11 @@ export const ssrAt = Effect.fn("ssrAt")(function* (
   url: string,
   options?: { readonly budget?: Duration.Input; readonly locale?: I18n.AppLocale }
 ) {
+  const locale = options?.locale ?? "en"
   const side = makeSide()
   yield* preloadFor(side, url)
+  yield* Effect.promise(() => I18n.preloadLocale(locale))
+  const bcp47 = I18n.configForLocale(locale).bcp47
   const props =
     options?.locale === undefined
       ? Router.props(Routes.AppRoute)
@@ -114,7 +118,12 @@ export const ssrAt = Effect.fn("ssrAt")(function* (
   const result = yield* ssr(side.app, props, {
     ...(options?.budget === undefined ? {} : { budget: options.budget }),
     frames: pageOrFallback
-  })
+  }).pipe(
+    Effect.updateService(
+      HttpClient.HttpClient,
+      HttpClient.mapRequest(HttpClientRequest.setHeader("accept-language", bcp47))
+    )
+  )
   return { side, result }
 })
 

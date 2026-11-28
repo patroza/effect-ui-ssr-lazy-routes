@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import type * as I18n from "../../i18n/I18n.ts"
 
 /**
  * Analytics-only domain schemas and display helpers. Nothing outside
@@ -15,4 +16,7 @@ export type SeriesPoint = typeof SeriesPoint.Type
 
 export const metrics: ReadonlyArray<Metric> = ["revenue", "orders"]
 
-export const metricTitle = (metric: Metric): string => (metric === "revenue" ? "Revenue (USD)" : "Orders")
+export const metricTitle = (metric: Metric, i18n: I18n.I18nTranslator): string =>
+  metric === "revenue"
+    ? i18n.t("analytics.metricRevenue", { currency: i18n.config.currency })
+    : i18n.t("analytics.metricOrders")

@@ -217,7 +217,9 @@ const OrderFormContentNoDeps = Html.component({
                       fieldErrors: error.fieldErrors,
                       formErrors: error.formErrors
                     })
-                  : OrderFormPageMessage.FailedSubmitTransport({ message: error.message })
+                  : error._tag === "ApiError"
+                    ? OrderFormPageMessage.FailedSubmitTransport({ message: error.message })
+                    : OrderFormPageMessage.FailedSubmitTransport({ message: tr.t("order.submitTransportFailed") })
             })
           )
         )

@@ -179,11 +179,13 @@ const WarehouseConsoleNoDeps = WarehouseState.WarehouseConsoleSpec.make({
                 title: t("warehouse.actionFeedbackHeading"),
                 heading: 2,
                 retryLabel: t("common.retry"),
-                onRetry: WarehouseMessage.ClickedRefreshCarts()
+                onRetry: WarehouseMessage.ClickedRefreshCarts(),
+                t
               })
             : h.div.class(Design.ui.stack).children(
                 QueryResult.refreshErrorBanner(h, cartsStatus, {
-                  onRetry: WarehouseMessage.ClickedRefreshCarts()
+                  onRetry: WarehouseMessage.ClickedRefreshCarts(),
+                  t
                 }),
                 h.div
                   .class("grid gap-4 md:grid-cols-2")

@@ -81,7 +81,7 @@ describe("SSR with Ssr.ssr: render on the server, hydrate in a fresh document, a
     Effect.gen(function* () {
       const { result } = yield* Helpers.ssrAt("/analytics")
       expect(result.html).toContain("data:image/svg+xml")
-      expect(result.html).toContain("Total Revenue (USD): 237500")
+      expect(result.html).toContain("Total Revenue (USD): 237,500")
     }).pipe(Effect.provide(Helpers.appAt("/analytics")))
   )
 

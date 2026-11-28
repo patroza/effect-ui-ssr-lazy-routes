@@ -495,14 +495,16 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(switchRes.headers.get("location")).toBe("/warehouse")
     expect(switchRes.headers.get("set-cookie")).toContain("locale=de")
 
-    const openRedirect = await fetch(`http://127.0.0.1:${port}/locale`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: "locale=de&next=//evil.com/",
-      redirect: "manual"
-    })
-    expect(openRedirect.status).toBe(303)
-    expect(openRedirect.headers.get("location")).toBe("/")
+    for (const unsafeNext of ["//evil.com/", "/%09/evil.com", "/\t/evil.com"]) {
+      const openRedirect = await fetch(`http://127.0.0.1:${port}/locale`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: `locale=de&next=${encodeURIComponent(unsafeNext)}`,
+        redirect: "manual"
+      })
+      expect(openRedirect.status, unsafeNext).toBe(303)
+      expect(openRedirect.headers.get("location"), unsafeNext).toBe("/")
+    }
 
     const ssrDe = await fetch(`http://127.0.0.1:${port}/warehouse`, {
       headers: { cookie: "locale=de" }
@@ -512,6 +514,71 @@ describe("Effect RPC over HTTP (POST /rpc/{search,product,analytics})", () => {
     expect(htmlDe).toContain('lang="de"')
     expect(htmlDe).toContain('data-i18n-chunk="SENTINEL:i18n-de"')
     expect(htmlDe).toContain("Lager-Command-Konsole")
+    expect(htmlDe).toContain("Rollenprüfung")
+
+    // Reverse state: switch DE -> EN via POST /locale and verify English SSR is restored.
+    const switchBackRes = await fetch(`http://127.0.0.1:${port}/locale`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "locale=en&next=/warehouse",
+      redirect: "manual"
+    })
+    expect(switchBackRes.status).toBe(303)
+    expect(switchBackRes.headers.get("location")).toBe("/warehouse")
+    expect(switchBackRes.headers.get("set-cookie")).toContain("locale=en")
+
+    const ssrEn = await fetch(`http://127.0.0.1:${port}/warehouse`, {
+      headers: { cookie: "locale=en" }
+    })
+    const htmlEn = await ssrEn.text()
+    expect(ssrEn.status).toBe(200)
+    expect(htmlEn).toContain('lang="en"')
+    expect(htmlEn).toContain('data-i18n-chunk="SENTINEL:i18n-en"')
+    expect(htmlEn).toContain("Warehouse Command Console")
+    expect(htmlEn).toContain("Caster inspection")
+
+    // Cookie takes precedence over default browser Accept-Language on RPC calls.
+    const statusPayload = JSON.stringify({
+      _tag: "Request",
+      id: "1",
+      tag: "getStatus",
+      payload: { mode: "ok" },
+      headers: []
+    })
+    const cookieWinsRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: "locale=de",
+        "accept-language": "en-US,en;q=0.9"
+      },
+      body: statusPayload
+    })
+    expect(cookieWinsRpc.status).toBe(200)
+    expect(await cookieWinsRpc.text()).toContain("Alle Dienste betriebsbereit")
+
+    // RFC 9110 Accept-Language q-value parsing when no locale cookie is present.
+    const frThenDeRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept-language": "fr,de;q=0.9"
+      },
+      body: statusPayload
+    })
+    expect(frThenDeRpc.status).toBe(200)
+    expect(await frThenDeRpc.text()).toContain("Alle Dienste betriebsbereit")
+
+    const deZeroQEnRpc = await fetch(`http://127.0.0.1:${port}/rpc/status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept-language": "de;q=0,en;q=0.5"
+      },
+      body: statusPayload
+    })
+    expect(deZeroQEnRpc.status).toBe(200)
+    expect(await deZeroQEnRpc.text()).toContain("All services healthy")
 
     const deOrderRes = await fetch(`http://127.0.0.1:${port}/rpc/order`, {
       method: "POST",

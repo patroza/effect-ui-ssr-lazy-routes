@@ -42,9 +42,35 @@ export interface RenderOptions {
 
 export type RenderOutcome = RenderedPage | RenderedRedirect | RenderedBadRequest
 
-/** Only same-origin path-relative targets (never protocol-relative `//host` or `/\host`). */
-export const isSafeRelativeLocation = (location: string): boolean =>
-  location.startsWith("/") && !location.startsWith("//") && !location.startsWith("/\\")
+const hasUnsafeRedirectChar = (value: string): boolean => {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true
+  }
+  return false
+}
+
+/**
+ * Only same-origin path-relative targets: rejects protocol-relative `//host`,
+ * backslashes (`\`), raw or percent-encoded ASCII control characters, and any
+ * URL whose parsed origin escapes `http://localhost`.
+ */
+export const isSafeRelativeLocation = (location: string): boolean => {
+  if (!location.startsWith("/") || location.startsWith("//") || hasUnsafeRedirectChar(location)) {
+    return false
+  }
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(location)
+  } catch {
+    return false
+  }
+  if (decoded.startsWith("//") || hasUnsafeRedirectChar(decoded)) {
+    return false
+  }
+  if (!URL.canParse(location, "http://localhost")) return false
+  return new URL(location, "http://localhost").origin === "http://localhost"
+}
 
 /**
  * Server-renders one URL in the requested locale.

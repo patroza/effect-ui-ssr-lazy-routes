@@ -7,6 +7,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type * as Routes from "../routes.ts"
 import type * as Assets from "./assets.ts"
 import * as I18n from "../i18n/I18n.ts"
+import * as ServerLocale from "./locale.ts"
 import * as Render from "./render.ts"
 import * as Rpc from "./rpc.ts"
 
@@ -123,12 +124,8 @@ const isRpcRawPath = (target: string): boolean => {
   return rawPath !== undefined && rpcRawPaths.has(rawPath)
 }
 
-const resolveRequestLocale = (request: HttpServerRequest.HttpServerRequest): I18n.AppLocale => {
-  const cookieLocale = request.cookies["locale"]
-  return cookieLocale !== undefined
-    ? I18n.parseLocale(cookieLocale)
-    : I18n.parseLocaleFromCookie(request.headers["cookie"])
-}
+const resolveRequestLocale = (request: HttpServerRequest.HttpServerRequest): I18n.AppLocale =>
+  ServerLocale.parseRequestCookieLocale(request) ?? "en"
 
 const handleLocaleSwitch = (
   request: HttpServerRequest.HttpServerRequest,

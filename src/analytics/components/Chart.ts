@@ -22,7 +22,11 @@ export const escapeXml = (text: string): string =>
 
 const round = (value: number): number => Math.round(value * 10) / 10
 
-export const lineChartSvg = (title: string, points: ReadonlyArray<Analytics.SeriesPoint>): string => {
+export const lineChartSvg = (
+  title: string,
+  points: ReadonlyArray<Analytics.SeriesPoint>,
+  formatNumber: (value: number) => string = String
+): string => {
   const values = points.map((point) => point.value)
   const max = Math.max(1, ...values)
   const innerWidth = WIDTH - PAD.left - PAD.right
@@ -47,7 +51,7 @@ export const lineChartSvg = (title: string, points: ReadonlyArray<Analytics.Seri
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(title)}">` +
     `<rect width="${WIDTH}" height="${HEIGHT}" fill="#fff"/>` +
     `<line x1="${PAD.left}" y1="${PAD.top + innerHeight}" x2="${WIDTH - PAD.right}" y2="${PAD.top + innerHeight}" stroke="#bbb"/>` +
-    `<text x="${PAD.left - 6}" y="${PAD.top + 4}" font-size="10" text-anchor="end" fill="#555">${max}</text>` +
+    `<text x="${PAD.left - 6}" y="${PAD.top + 4}" font-size="10" text-anchor="end" fill="#555">${escapeXml(formatNumber(max))}</text>` +
     `<text x="${PAD.left - 6}" y="${PAD.top + innerHeight}" font-size="10" text-anchor="end" fill="#555">0</text>` +
     `<path d="${line}" fill="none" stroke="#0b5fff" stroke-width="2"/>${dots}${labels}</svg>`
   )

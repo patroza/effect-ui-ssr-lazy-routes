@@ -152,7 +152,7 @@ describe("QueryResult boundary & /status demo", () => {
       yield* Helpers.settleFrames
       yield* roundTrip
       expect(browser.container.querySelector('[data-testid="analytics-chart"]')).toBe(browser.before)
-      expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237500")
+      expect(Helpers.text(browser.container, '[data-testid="analytics-total"]')).toBe("Total Revenue (USD): 237,500")
       expect(browser.container.querySelector('[data-testid="refresh-error"]')).not.toBeNull()
       expect(browser.container.querySelector('[data-testid="query-error"]')).toBeNull()
 
