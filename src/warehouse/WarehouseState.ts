@@ -76,20 +76,17 @@ const BlockDialogState = Schema.Struct({
 
 const ReleaseAlertState = Schema.Struct({
   preflight: Warehouse.PreflightReleaseResult,
-  span: Command.SpanContext,
   submitting: Schema.Boolean
 })
 
 const DispatchModalState = Schema.Struct({
   preflight: Warehouse.PreflightDispatchResult,
   auditNote: Schema.String,
-  noteError: Schema.Boolean,
-  span: Command.SpanContext
+  noteError: Schema.Boolean
 })
 
 const SessionPromptState = Schema.Struct({
   pending: PendingRetryAction,
-  span: Command.SpanContext,
   refreshing: Schema.Boolean
 })
 
@@ -134,8 +131,7 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   },
   ClickedReleaseCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightRelease: {
-    preflight: Warehouse.PreflightReleaseResult,
-    span: Command.SpanContext
+    preflight: Warehouse.PreflightReleaseResult
   },
   RequestedCloseReleaseAlert: {},
   ConfirmedReleaseCart: {},
@@ -145,8 +141,7 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
   },
   ClickedDispatchCart: { cartId: Schema.String, cartCode: Schema.String },
   SucceededPreflightDispatch: {
-    preflight: Warehouse.PreflightDispatchResult,
-    span: Command.SpanContext
+    preflight: Warehouse.PreflightDispatchResult
   },
   ChangedDispatchAuditNote: { note: Schema.String },
   RequestedCloseDispatchModal: {},
@@ -164,14 +159,13 @@ export const WarehouseMessage = UiSchema.TaggedEnum({
     retry: PendingRetryAction,
     intent: WorkflowIntent,
     error: Warehouse.WarehouseDomainError,
-    span: Command.SpanContext,
     fromBlockDialog: Schema.Boolean
   },
   ClickedRetryLastError: {},
   ClickedDismissBanner: {},
   RequestedCloseSessionPrompt: {},
   ConfirmedSessionRefresh: {},
-  SucceededSessionRefresh: { span: Command.SpanContext },
+  SucceededSessionRefresh: {},
   FailedSessionRefresh: {
     error: Warehouse.WarehouseDomainError
   }
@@ -206,27 +200,27 @@ const issuePendingAction = (
   options: {
     readonly simulateConflict: boolean
     readonly simulateExpired: boolean
-    readonly parentSpan?: Command.SpanContext | undefined
+    readonly continueSessionTrace?: boolean
   }
 ) => {
   const intent = intentOfAction(action)
-  const onFailure = (error: Warehouse.WarehouseDomainError, span: Command.SpanContext, fromBlockDialog = false) =>
+  const continueSession = options.continueSessionTrace === true
+  const onFailure = (error: Warehouse.WarehouseDomainError, fromBlockDialog = false) =>
     WarehouseMessage.FailedAction({
       retry: action,
       intent,
       error,
-      span,
       fromBlockDialog
     })
 
   switch (action._tag) {
-    case "RetryUnblock":
-      return WarehouseCommands.UnblockCart.make({
+    case "RetryUnblock": {
+      const base = WarehouseCommands.UnblockCart.make({
         cartId: action.cartId,
         simulateConflict: options.simulateConflict,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      return (continueSession ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession)) : base).pipe(
         Command.afterRefetch("2 seconds"),
         Command.match({
           onSuccess: (value) =>
@@ -234,79 +228,98 @@ const issuePendingAction = (
               cartId: value.id,
               cartCode: value.code
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
-    case "RetryBlock":
-      return WarehouseCommands.BlockCart.make({
+    }
+    case "RetryBlock": {
+      const base = WarehouseCommands.BlockCart.make({
         cartId: action.cartId,
         reason: action.reason,
         note: action.note,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      return (continueSession ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession)) : base).pipe(
         Command.match({
           onSuccess: (value) =>
             WarehouseMessage.SucceededBlock({
               cartCode: value.code,
               reason: action.reason
             }),
-          onFailure: (error, span) => onFailure(error, span, true)
+          onFailure: (error) => onFailure(error, true)
         })
       )
-    case "RetryPreflightRelease":
-      return WarehouseCommands.PreflightReleaseCart.make({
+    }
+    case "RetryPreflightRelease": {
+      const base = WarehouseCommands.PreflightReleaseCart.make({
         cartId: action.cartId,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      return (continueSession ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession)) : base).pipe(
         Command.match({
-          onSuccess: (preflight, span) =>
+          onSuccess: (preflight) =>
             WarehouseMessage.SucceededPreflightRelease({
-              preflight,
-              span
+              preflight
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
-    case "RetryRelease":
-      return WarehouseCommands.ReleaseCart.make({
+    }
+    case "RetryRelease": {
+      const base = WarehouseCommands.ReleaseCart.make({
         cartId: action.preflight.cartId,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      const linked = continueSession
+        ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession))
+        : base.pipe(
+            Command.linkFrom(WarehouseCommands.PreflightReleaseCart, {
+              group: { cartId: action.preflight.cartId },
+              attributes: { "link.type": "follows-from", "workflow.phase": "confirm" }
+            })
+          )
+      return linked.pipe(
         Command.match({
           onSuccess: (value) =>
             WarehouseMessage.SucceededRelease({
               cartCode: value.cart.code,
               clearedPicks: value.clearedPicks
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
-    case "RetryPreflightDispatch":
-      return WarehouseCommands.PreflightDispatchCart.make({
+    }
+    case "RetryPreflightDispatch": {
+      const base = WarehouseCommands.PreflightDispatchCart.make({
         cartId: action.cartId,
         simulateConflict: options.simulateConflict,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      return (continueSession ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession)) : base).pipe(
         Command.match({
-          onSuccess: (preflight, span) =>
+          onSuccess: (preflight) =>
             WarehouseMessage.SucceededPreflightDispatch({
-              preflight,
-              span
+              preflight
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
-    case "RetryDispatchStream":
-      return WarehouseCommands.DispatchCartBatch.make({
+    }
+    case "RetryDispatchStream": {
+      const base = WarehouseCommands.DispatchCartBatch.make({
         cartId: action.preflight.cartId,
         auditNote: action.auditNote,
         simulateExpired: options.simulateExpired
-      }).pipe(
-        Command.withParentSpan(options.parentSpan),
+      })
+      const linked = continueSession
+        ? base.pipe(Command.continueFrom(WarehouseCommands.RefreshSession))
+        : base.pipe(
+            Command.linkFrom(WarehouseCommands.PreflightDispatchCart, {
+              group: { cartId: action.preflight.cartId },
+              attributes: { "link.type": "follows-from", "workflow.phase": "confirm" }
+            })
+          )
+      return linked.pipe(
         Command.match({
           onSuccess: (value) =>
             WarehouseMessage.ProgressedDispatch({
@@ -317,9 +330,10 @@ const issuePendingAction = (
               total: value.total,
               batchId: value.batchId
             }),
-          onFailure: (error, span) => onFailure(error, span)
+          onFailure: (error) => onFailure(error)
         })
       )
+    }
   }
 }
 
@@ -401,10 +415,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
   const startPendingAction = (
     action: PendingRetryAction,
-    parentSpan?: Command.SpanContext | undefined,
     overrides?: {
       readonly simulateExpired?: boolean
       readonly clearSessionPrompt?: boolean
+      readonly continueSessionTrace?: boolean
       readonly blockFormSubmitted?: SchemaForm.FormState<Warehouse.BlockCartFormValues>
     }
   ) => {
@@ -414,7 +428,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     const effect = issuePendingAction(action, {
       simulateConflict: model.simCheckoutConflict,
       simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired,
-      parentSpan
+      ...(overrides?.continueSessionTrace === true ? { continueSessionTrace: true } : {})
     })
     switch (action._tag) {
       case "RetryUnblock":
@@ -554,7 +568,6 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           reason: derived.decoded.value.reason,
           note: derived.decoded.value.note
         },
-        undefined,
         { blockFormSubmitted: submitted }
       )
     },
@@ -580,13 +593,12 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ClickedReleaseCart: ({ cartId, cartCode }) =>
       startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }),
 
-    SucceededPreflightRelease: ({ preflight, span }) =>
+    SucceededPreflightRelease: ({ preflight }) =>
       $.evolve({
         preparing: null,
         lastRetry: null,
         releaseAlert: {
           preflight,
-          span,
           submitting: false
         }
       }),
@@ -597,7 +609,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ConfirmedReleaseCart: () => {
       const alert = $.model.releaseAlert
       if (alert === null || alert.submitting) return $.model
-      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight }, alert.span)
+      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight })
     },
 
     SucceededRelease: ({ cartCode, clearedPicks }) => {
@@ -620,15 +632,14 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ClickedDispatchCart: ({ cartId, cartCode }) =>
       startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }),
 
-    SucceededPreflightDispatch: ({ preflight, span }) =>
+    SucceededPreflightDispatch: ({ preflight }) =>
       $.evolve({
         preparing: null,
         lastRetry: null,
         dispatchModal: {
           preflight,
           auditNote: "",
-          noteError: false,
-          span
+          noteError: false
         }
       }),
 
@@ -653,14 +664,11 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           dispatchModal: { ...modal, noteError: true }
         })
       }
-      return startPendingAction(
-        {
-          _tag: "RetryDispatchStream",
-          preflight: modal.preflight,
-          auditNote: modal.auditNote
-        },
-        modal.span
-      )
+      return startPendingAction({
+        _tag: "RetryDispatchStream",
+        preflight: modal.preflight,
+        auditNote: modal.auditNote
+      })
     },
 
     ProgressedDispatch: ({ cartId, cartCode, step, completed, total, batchId }) => {
@@ -701,7 +709,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         : next
     },
 
-    FailedAction: ({ retry, intent, error, span, fromBlockDialog }) => {
+    FailedAction: ({ retry, intent, error, fromBlockDialog }) => {
       if (error._tag === "SessionExpiredError") {
         const paused = $.evolve({
           preparing: null,
@@ -710,7 +718,6 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           flow: WarehouseFlow.idle,
           sessionPrompt: {
             pending: retry,
-            span,
             refreshing: false
           }
         })
@@ -799,21 +806,24 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         sessionPrompt: { ...prompt, refreshing: true }
       }).run(
         WarehouseCommands.RefreshSession.make().pipe(
-          Command.withParentSpan(prompt.span),
+          Command.linkFromLastFailure({
+            attributes: { "link.type": "follows-from", "workflow.phase": "session-refresh" }
+          }),
           Command.match({
-            onSuccess: (_result, span) => WarehouseMessage.SucceededSessionRefresh({ span }),
+            onSuccess: () => WarehouseMessage.SucceededSessionRefresh(),
             onFailure: (error) => WarehouseMessage.FailedSessionRefresh({ error })
           })
         )
       )
     },
 
-    SucceededSessionRefresh: ({ span }) => {
+    SucceededSessionRefresh: () => {
       const prompt = $.model.sessionPrompt
       if (prompt === null) return $.model
-      return startPendingAction(prompt.pending, span, {
+      return startPendingAction(prompt.pending, {
         simulateExpired: false,
-        clearSessionPrompt: true
+        clearSessionPrompt: true,
+        continueSessionTrace: true
       })
     },
 
