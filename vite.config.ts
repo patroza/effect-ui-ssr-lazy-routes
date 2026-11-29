@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { defineConfig, lazyPlugins } from "vite-plus"
 import { parseDevToolsPort } from "./scripts/lib/dev-ports.ts"
 import * as EffectDiagnostics from "./scripts/lib/effect-diagnostics.mjs"
+import * as TsrxEffectUi from "./scripts/tsrx-effect-ui/vite-plugin.ts"
 
 const root = fileURLToPath(new URL(".", import.meta.url))
 const baseOxlintConfig = EffectDiagnostics.loadOxlintJsonConfig(join(root, "config/oxlint.base.json"))
@@ -31,11 +32,12 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
   // and use `lazyPlugins` to skip plugin initialization during `vp check` / `vp lint` / `vp fmt`.
   plugins:
     mode === "test"
-      ? []
+      ? [TsrxEffectUi.tsrxEffectUiPlugin()]
       : lazyPlugins(() => {
-          if (command !== "serve") return [tailwindcss()]
+          if (command !== "serve") return [TsrxEffectUi.tsrxEffectUiPlugin(), tailwindcss()]
           const devToolsPort = parseDevToolsPort(process.env["DEVTOOLS_PORT"])
           return [
+            TsrxEffectUi.tsrxEffectUiPlugin(),
             tailwindcss(),
             DevToolsVite.plugin({
               dispatch: true,
