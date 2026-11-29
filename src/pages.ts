@@ -31,7 +31,7 @@ export const createPages = (options: PagesOptions = {}) => {
   return {
     Home: Component.lazy("HomePage", () => import("./pages/HomePage.ts").then((m) => loaded("Home", m.HomePage))),
     Products: Component.lazy("ProductsPage", () =>
-      import("./pages/ProductsPage.ts").then((m) => loaded("Products", m.ProductsPage))
+      import("./pages/ProductsPage.vibe").then((m) => loaded("Products", m.ProductsPage))
     ),
     ProductDetail: Component.lazy("ProductDetailPage", () =>
       import("./pages/product/ProductDetailPage.ts").then((m) => loaded("ProductDetail", m.ProductDetailPage))

@@ -44,7 +44,7 @@ const devStylesheetUrl = (source: string): string => `/${source}?direct`
 /** Manifest key of each route's page module. `satisfies` makes a new route fail to compile until mapped. */
 export const routeSources = {
   Home: "src/pages/HomePage.ts",
-  Products: "src/pages/ProductsPage.ts",
+  Products: "src/pages/ProductsPage.vibe",
   ProductDetail: "src/pages/product/ProductDetailPage.ts",
   Analytics: "src/pages/AnalyticsPage.ts",
   Status: "src/pages/StatusPage.ts",

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import * as EffectOxlintPresets from "@effect/tsgo/oxlint-presets"
 import { DevToolsVite } from "@effect/ui-devtools/node"
 import tailwindcss from "@tailwindcss/vite"
+import vibelang from "vibelang-vite"
 import { defineConfig, lazyPlugins } from "vite-plus"
 import { parseDevToolsPort } from "./scripts/lib/dev-ports.ts"
 import * as EffectDiagnostics from "./scripts/lib/effect-diagnostics.mjs"
@@ -31,11 +32,12 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
   // and use `lazyPlugins` to skip plugin initialization during `vp check` / `vp lint` / `vp fmt`.
   plugins:
     mode === "test"
-      ? []
+      ? [vibelang()]
       : lazyPlugins(() => {
-          if (command !== "serve") return [tailwindcss()]
+          if (command !== "serve") return [vibelang(), tailwindcss()]
           const devToolsPort = parseDevToolsPort(process.env["DEVTOOLS_PORT"])
           return [
+            vibelang(),
             tailwindcss(),
             DevToolsVite.plugin({
               dispatch: true,
@@ -84,7 +86,15 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
     tabWidth: 2,
     sortImports: false,
     sortPackageJson: false,
-    ignorePatterns: ["**/node_modules/**", "pnpm-lock.yaml", "**/dist/**", "**/coverage/**", "**/*.tsbuildinfo"]
+    ignorePatterns: [
+      "**/node_modules/**",
+      "pnpm-lock.yaml",
+      "**/dist/**",
+      "**/coverage/**",
+      "**/*.tsbuildinfo",
+      "**/*.d.ts",
+      "**/*.d.vibe.ts"
+    ]
   },
   lint: {
     // `EffectOxlintPresets.strict` registers the native `effecttsgo` plugin; `deriveEffectRules`
@@ -170,6 +180,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
       "**/dist/**",
       "**/node_modules/**",
       "**/*.d.ts",
+      "**/*.d.vibe.ts",
       "**/*.css",
       "**/*.json",
       "**/*.md",

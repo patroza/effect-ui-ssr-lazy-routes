@@ -14,6 +14,7 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "allowArbitraryExtensions": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "allowJs": true,
