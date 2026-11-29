@@ -57,7 +57,12 @@ export default defineConfig(({ command, isSsrBuild, mode }) => ({
         // `dist/client/.vite/manifest.json` maps each source module to its chunk,
         // its static imports and its CSS. The server reads it to preload per route.
         manifest: true,
-        rollupOptions: { input: "src/main.ts" }
+        rollupOptions: {
+          input: {
+            main: "src/main.ts",
+            "ilha-products": "src/ilha/entry.ts"
+          }
+        }
       },
   // Bundle every dependency into dist/server so it runs without node_modules
   // and resolves @effect/ui's `production` export condition (`#dev` -> devOff).

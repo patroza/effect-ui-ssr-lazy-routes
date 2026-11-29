@@ -32,7 +32,6 @@ const owned: ReadonlyArray<Owned> = [
   ["SENTINEL:products-page", "Products page", "Products"],
   ["SENTINEL:search-products-query", "SearchProducts marker", "Products"],
   ["search/SearchProducts", "SearchProducts query", "Products"],
-  ["searchProducts", "SearchRpcs rpc", "Products"],
   ["SENTINEL:product-detail-page", "ProductDetail page", "ProductDetail"],
   ["SENTINEL:get-product-query", "GetProduct marker", "ProductDetail"],
   ["product/GetProduct", "GetProduct query", "ProductDetail"],
@@ -106,6 +105,15 @@ const pageOnlyFramework: ReadonlyArray<readonly [needle: string, label: string]>
 const sharedNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
   ["SENTINEL:product-schema", "product schema"]
 ]
+// Ilha runtime markers: must exist ONLY in the standalone Ilha island entry, never in the `@effect/ui` entry or pages.
+const ilhaOnlyNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
+  ["data-ilha-state", "Ilha SSR snapshot runtime"],
+  ["ILHA001", "Ilha runtime diagnostics"]
+]
+// Shared between `ProductsPage` and the standalone Ilha Products island, never in `main` or other `@effect/ui` pages.
+const productsAndIlhaSharedNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
+  ["searchProducts", "SearchRpcs rpc"]
+]
 // Server-only stores, datasets and RPC server runtime that must never appear in dist/client/.
 const serverOnlyNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
   ["effect-ui-ssr-lazy-routes/server/services/CatalogStore", "server CatalogStore"],
@@ -170,14 +178,16 @@ const size = (file: string): { readonly raw: number; readonly gzip: number } => 
   return { raw: buffer.length, gzip: gzipSync(buffer).length }
 }
 
-// --- Entry. ---
+// --- Entries (`src/main.ts` for `@effect/ui`, plus standalone `src/ilha/entry.ts` island). ---
 const entries = Object.values(manifest).filter((chunk) => chunk.isEntry === true)
-check(entries.length === 1, `expected exactly one entry chunk, found ${entries.length}`)
-const entry = entries[0]
+check(entries.length === 2, `expected exactly two entry chunks (main + ilha-products), found ${entries.length}`)
+const entry = manifest[Assets.ENTRY_SOURCE]
+const ilhaEntry = manifest[Assets.ILHA_ENTRY_SOURCE]
 if (entry === undefined) {
-  console.error("\n✗ manifest has no entry chunk")
+  console.error(`\n✗ manifest has no main entry chunk (${Assets.ENTRY_SOURCE})`)
   process.exit(1)
 }
+check(ilhaEntry !== undefined, `manifest has no Ilha entry chunk (${Assets.ILHA_ENTRY_SOURCE})`)
 const entryCode = code.get(entry.file) ?? ""
 check(entryCode.length > 0, `entry chunk ${entry.file} not found in assets/`)
 
@@ -326,6 +336,40 @@ for (const route of ["Home", "NotFound"] as const) {
   }
 }
 
+// Ilha runtime must live ONLY in the standalone Ilha island entry, with 0 bytes in `@effect/ui` entry or pages.
+if (ilhaEntry !== undefined) {
+  const ilhaClosure = staticClosureFiles(Assets.ILHA_ENTRY_SOURCE)
+  for (const [needle, label] of ilhaOnlyNeedles) {
+    const holders = holdersOf(needle)
+    check(
+      holders.length === 1 && holders[0] === ilhaEntry.file,
+      `${label} (${needle}) should live only in ${ilhaEntry.file}, found in: ${holders.join(", ") || "no chunk"}`
+    )
+    check(!entryClosure.has(ilhaEntry.file), `main entry statically imports Ilha entry ${ilhaEntry.file}`)
+  }
+  for (const [needle, label] of productsAndIlhaSharedNeedles) {
+    const holders = holdersOf(needle)
+    check(holders.length > 0, `${label} (${needle}) is in no chunk`)
+    check(!entryClosure.has(holders[0] ?? ""), `main entry statically imports ${label} (${needle})`)
+    check(
+      holders.some((holder) => staticClosureFiles(Assets.routeSources.Products).has(holder)),
+      `Products chunk doesn't import ${label}`
+    )
+    check(
+      holders.some((holder) => ilhaClosure.has(holder)),
+      `Ilha entry doesn't import ${label}`
+    )
+    for (const route of ["Home", "ProductDetail", "Analytics", "Status", "Order", "Warehouse", "NotFound"] as const) {
+      for (const holder of holders) {
+        check(
+          !staticClosureFiles(Assets.routeSources[route]).has(holder),
+          `${route} chunk (transitively) imports ${label} (${holder})`
+        )
+      }
+    }
+  }
+}
+
 // Server-only stores, datasets and RPC server runtime must be completely absent from every client chunk.
 for (const [needle, label] of serverOnlyNeedles) {
   const holders = holdersOf(needle)
@@ -373,6 +417,7 @@ const add = (role: string, file: string): void => {
   rows.push({ role, file, ...size(file), owns: file.endsWith(".js") ? owns(file) : "" })
 }
 add("entry", entry.file)
+if (ilhaEntry !== undefined) add("island:ilha", ilhaEntry.file)
 for (const { route, chunk } of pageChunks) if (chunk) add(`page:${route}`, chunk.file)
 for (const { locale, chunk } of localeChunks) if (chunk) add(`locale:${locale}`, chunk.file)
 const shared = Object.values(manifest).filter((chunk) => !chunk.isEntry && !chunk.isDynamicEntry)
