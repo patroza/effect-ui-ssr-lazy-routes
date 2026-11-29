@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { HttpClientError } from "effect/http"
 import { TestClock } from "effect/testing"
+import * as RenderPhase from "../src/server/renderPhase.ts"
 import * as Helpers from "./helpers.ts"
 import * as TestRpc from "./support/rpc.ts"
 
@@ -61,6 +62,77 @@ describe("QueryResult boundary & /status demo", () => {
         )
         yield* Helpers.runOutTheClock
         expect((yield* Helpers.portCounts).getStatus).toBe(0)
+      })
+    )
+
+    it.effect(
+      "/status?mode=fail-ssr-recover returns HTTP 503 on SSR, shows retrying state on click, recovers cleanly in browser, and still fails on fresh SSR",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* Helpers.serverRender("/status?mode=fail-ssr-recover")
+          expect(server.status).toBe(503)
+          expect(server.appHtml).toContain('data-testid="query-error"')
+          expect(server.appHtml).toContain('data-http-status="503"')
+          expect(server.appHtml).toContain("Status backend unavailable during SSR; retry in browser to recover")
+          expect(server.appHtml).not.toContain('data-testid="status-loading"')
+
+          const browser = yield* Helpers.hydrateCapturing("/status?mode=fail-ssr-recover", (container) =>
+            container.querySelector('[data-testid="query-error"]')
+          )
+          expect(browser.before).not.toBeNull()
+          expect(browser.fallbacksSeen()).toEqual([])
+          expect(browser.container.querySelector('[data-testid="status-loading"]')).toBeNull()
+          expect(browser.container.querySelector('[data-testid="query-error"]')).toBe(browser.before)
+          yield* Helpers.runOutTheClock
+          expect((yield* Helpers.portCounts).getStatus).toBe(0)
+
+          const retryButton = Helpers.byTestId(browser.container, "query-error-retry")
+          expect(retryButton.hasAttribute("disabled")).toBe(false)
+          expect(retryButton.textContent).toBe("Retry")
+
+          Helpers.click(retryButton)
+          yield* Helpers.settleFrames
+          const retryingButton = Helpers.byTestId(browser.container, "query-error-retry")
+          expect(retryingButton.hasAttribute("disabled")).toBe(true)
+          expect(retryingButton instanceof HTMLButtonElement && retryingButton.disabled).toBe(true)
+          expect(retryingButton.textContent).toBe("Retrying…")
+          expect(browser.container.querySelector('[data-testid="status-loading"]')).toBeNull()
+
+          yield* roundTrip
+          expect((yield* Helpers.portCounts).getStatus).toBe(1)
+          expect(browser.container.querySelector('[data-testid="query-error"]')).toBeNull()
+          expect(browser.container.querySelector('[data-http-status="503"]')).toBeNull()
+          expect(Helpers.text(browser.container, '[data-testid="status-revision"]')).toBe("Revision 1")
+          expect(Helpers.text(browser.container, '[data-testid="status-note"]')).toBe(
+            "Recovered in browser after SSR failure"
+          )
+          expect(browser.container.querySelectorAll('[data-testid="status-services"] li')).toHaveLength(3)
+
+          // Steady state / reverse check: manual Refresh after recovery stays healthy.
+          Helpers.click(Helpers.byTestId(browser.container, "refresh-button"))
+          yield* Helpers.settleFrames
+          yield* roundTrip
+          expect((yield* Helpers.portCounts).getStatus).toBe(2)
+          expect(browser.container.querySelector('[data-testid="query-error"]')).toBeNull()
+          expect(Helpers.text(browser.container, '[data-testid="status-revision"]')).toBe("Revision 2")
+          expect(Helpers.text(browser.container, '[data-testid="status-note"]')).toBe(
+            "Recovered in browser after SSR failure"
+          )
+
+          // Fresh SSR request STILL deterministically returns HTTP 503.
+          const reloadServer = yield* Helpers.serverRender("/status?mode=fail-ssr-recover")
+          expect(reloadServer.status).toBe(503)
+          expect(reloadServer.appHtml).toContain('data-http-status="503"')
+          expect(reloadServer.appHtml).toContain("Status backend unavailable during SSR; retry in browser to recover")
+        })
+    )
+
+    it.effect("RenderPhase defaults to csr/false when absent and reports ssr/true when provided", () =>
+      Effect.gen(function* () {
+        expect(yield* RenderPhase.current).toBe("csr")
+        expect(yield* RenderPhase.isSsr).toBe(false)
+        expect(yield* RenderPhase.current.pipe(Effect.provideService(RenderPhase.RenderPhase, "ssr"))).toBe("ssr")
+        expect(yield* RenderPhase.isSsr.pipe(Effect.provideService(RenderPhase.RenderPhase, "ssr"))).toBe(true)
       })
     )
 

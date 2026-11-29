@@ -107,6 +107,11 @@ const StatusPageNoDeps = Html.component({
           label: t("status.scenarioFailSsr")
         },
         {
+          id: "fail-ssr-recover",
+          href: Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-ssr-recover" } })),
+          label: t("status.scenarioFailSsrRecover")
+        },
+        {
           id: "fail-refresh",
           href: Routes.AppRoute.print(Routes.AppRoute.Status({ search: { mode: "fail-refresh" } })),
           label: t("status.scenarioFailRefresh")
@@ -178,8 +183,9 @@ const StatusPageNoDeps = Html.component({
 })
 
 /**
- * Golden boundary demo: proves SSR failure rendering (HTTP 503), SSR-to-client
- * error preservation on failed refreshes (`Failure.previousSuccess`), manual
- * invalidation, and flat ready-path content free of `undefined` checks.
+ * Golden boundary demo: proves SSR failure rendering (HTTP 503), SSR 503 -> CSR
+ * retry recovery (`fail-ssr-recover`), SSR-to-client error preservation on failed
+ * refreshes (`Failure.previousSuccess`), manual invalidation, and flat ready-path
+ * content free of `undefined` checks.
  */
 export const StatusPage = StatusPageNoDeps.pipe(Component.provide(GetStatus.GetStatus.layer))

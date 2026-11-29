@@ -170,6 +170,7 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
     "Enamel camp mug",
     "All services healthy",
     "Status backend unavailable during SSR",
+    "Recovered in browser after SSR failure",
     "Client refresh failed",
     "Caster inspection",
     "Catalog RPC",
@@ -291,6 +292,55 @@ describe("end-to-end German SSR, hydration, and CSR across all routes", () => {
   )
 
   it.layer(Helpers.browserEnv, { buildPerTest: true })("browser hydration & CSR navigation in locale=de", (it) => {
+    it.effect(
+      "renders German SSR 503 for /status?mode=fail-ssr-recover, shows German retrying state, and recovers in DE",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* Helpers.serverRender("/status?mode=fail-ssr-recover", { locale: "de" })
+          expect(server.status).toBe(503)
+          expect(server.appHtml).toContain('data-http-status="503"')
+          expect(server.appHtml).toContain(
+            "Status-Backend während SSR nicht verfügbar; im Browser erneut versuchen zum Wiederherstellen"
+          )
+          for (const leak of serverSeedEnglishLeaks) {
+            expect(server.html).not.toContain(leak)
+          }
+
+          const browser = yield* Helpers.hydrateCapturing(
+            "/status?mode=fail-ssr-recover",
+            (container) => container.querySelector('[data-testid="query-error"]'),
+            { locale: "de" }
+          )
+          expect(browser.before).not.toBeNull()
+          expect(browser.fallbacksSeen()).toEqual([])
+          expect(browser.container.querySelector('[data-testid="query-error"]')).toBe(browser.before)
+          expect((yield* Helpers.portCounts).getStatus).toBe(0)
+
+          const retryButton = Helpers.byTestId(browser.container, "query-error-retry")
+          expect(retryButton.textContent).toBe("Erneut versuchen")
+          expect(retryButton.hasAttribute("disabled")).toBe(false)
+
+          Helpers.click(retryButton)
+          yield* Helpers.settleFrames
+          const retryingButton = Helpers.byTestId(browser.container, "query-error-retry")
+          expect(retryingButton.hasAttribute("disabled")).toBe(true)
+          expect(retryingButton.textContent).toBe("Wird erneut versucht…")
+
+          yield* TestClock.adjust("5 millis")
+          yield* TestHost.settle
+          expect((yield* Helpers.portCounts).getStatus).toBe(1)
+          expect(browser.container.querySelector('[data-testid="query-error"]')).toBeNull()
+          expect(Helpers.text(browser.container, '[data-testid="status-revision"]')).toBe("Revision 1")
+          expect(Helpers.text(browser.container, '[data-testid="status-note"]')).toBe(
+            "Nach SSR-Fehler im Browser wiederhergestellt"
+          )
+          expect(browser.container.textContent).toContain("Betriebsbereit (12 ms)")
+          for (const leak of serverSeedEnglishLeaks) {
+            expect(browser.container.textContent).not.toContain(leak)
+          }
+        })
+    )
+
     it.effect("hydrates German /order DOM without losing nodes or triggering RPCs", () =>
       Effect.gen(function* () {
         const browser = yield* Helpers.hydrateFromServer("/order", { locale: "de" })

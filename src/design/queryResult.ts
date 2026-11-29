@@ -117,6 +117,7 @@ export interface ErrorPanelOptions<M> {
 export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, options: ErrorPanelOptions<M>) => {
   const { t } = options
   const cause = failure.cause
+  const waiting = failure.waiting
   const heading =
     options.heading === 2
       ? h.h2.class("text-lg font-semibold").children(options.title)
@@ -135,10 +136,13 @@ export const errorPanel = <M>(h: Html.H<M>, failure: FailureQuery<unknown>, opti
       options.onRetry === undefined
         ? undefined
         : h.div.children(
-            Button(h, { onPress: options.onRetry })
+            Button(h, {
+              props: { disabled: waiting },
+              onPress: options.onRetry
+            })
               .class(Design.ui.button)
               .attr("data-testid", "query-error-retry")
-              .children(options.retryLabel ?? t("common.retry"))
+              .children(waiting ? t("query.retrying") : (options.retryLabel ?? t("common.retry")))
           )
     )
 }

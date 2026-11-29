@@ -376,12 +376,15 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
 
           const okLink = Helpers.byTestId(en.container, "status-scenario-ok")
           const failSsrLink = Helpers.byTestId(en.container, "status-scenario-fail-ssr")
+          const failSsrRecoverLink = Helpers.byTestId(en.container, "status-scenario-fail-ssr-recover")
           const failRefreshLink = Helpers.byTestId(en.container, "status-scenario-fail-refresh")
 
           expect(okLink.getAttribute("aria-current")).toBe("page")
           expect(okLink.hasAttribute("data-active")).toBe(true)
           expect(failSsrLink.getAttribute("aria-current")).toBeNull()
           expect(failSsrLink.hasAttribute("data-active")).toBe(false)
+          expect(failSsrRecoverLink.getAttribute("aria-current")).toBeNull()
+          expect(failSsrRecoverLink.hasAttribute("data-active")).toBe(false)
           expect(failRefreshLink.getAttribute("aria-current")).toBeNull()
           expect(failRefreshLink.hasAttribute("data-active")).toBe(false)
 
@@ -397,6 +400,17 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
           expect(document.activeElement).toBe(okLink)
           yield* en.close
 
+          const enRecover = yield* Helpers.hydrateFromServer("/status?mode=fail-ssr-recover", { locale: "en" })
+          const enRecoverLink = Helpers.byTestId(enRecover.container, "status-scenario-fail-ssr-recover")
+          expect(enRecoverLink.textContent).toBe("SSR error → CSR recovery")
+          expect(enRecoverLink.getAttribute("aria-current")).toBe("page")
+          expect(enRecoverLink.hasAttribute("data-active")).toBe(true)
+          expect(Helpers.byTestId(enRecover.container, "status-scenario-ok").getAttribute("aria-current")).toBeNull()
+          expect(Helpers.byTestId(enRecover.container, "status-scenario-fail-ssr").hasAttribute("data-active")).toBe(
+            false
+          )
+          yield* enRecover.close
+
           const de = yield* Helpers.hydrateFromServer("/status?mode=fail-ssr", { locale: "de" })
           const navDe = Helpers.byTestId(de.container, "status-scenarios-nav")
           expect(navDe.tagName).toBe("NAV")
@@ -404,10 +418,14 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
 
           const deOk = Helpers.byTestId(de.container, "status-scenario-ok")
           const deFailSsr = Helpers.byTestId(de.container, "status-scenario-fail-ssr")
+          const deFailSsrRecover = Helpers.byTestId(de.container, "status-scenario-fail-ssr-recover")
           const deFailRefresh = Helpers.byTestId(de.container, "status-scenario-fail-refresh")
           expect(deFailSsr.textContent).toBe("SSR-Fehler")
           expect(deFailSsr.getAttribute("aria-current")).toBe("page")
           expect(deFailSsr.hasAttribute("data-active")).toBe(true)
+          expect(deFailSsrRecover.textContent).toBe("SSR-Fehler → CSR OK")
+          expect(deFailSsrRecover.getAttribute("aria-current")).toBeNull()
+          expect(deFailSsrRecover.hasAttribute("data-active")).toBe(false)
           expect(deOk.getAttribute("aria-current")).toBeNull()
           expect(deOk.hasAttribute("data-active")).toBe(false)
           expect(deFailRefresh.getAttribute("aria-current")).toBeNull()

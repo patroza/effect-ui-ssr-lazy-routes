@@ -3,7 +3,7 @@ import { Schema } from "effect"
 /** Marker proving which chunk this feature's schema lands in (see scripts/verify-bundles.ts). */
 export const STATUS_SCHEMA_CHUNK = "SENTINEL:status-schema"
 
-export const StatusMode = Schema.Literals(["ok", "fail-ssr", "fail-refresh"])
+export const StatusMode = Schema.Literals(["ok", "fail-ssr", "fail-ssr-recover", "fail-refresh"])
 export type StatusMode = typeof StatusMode.Type
 
 export const ServiceCheck = Schema.Struct({
