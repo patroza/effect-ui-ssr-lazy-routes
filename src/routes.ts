@@ -15,7 +15,7 @@ export const AppRoute = Route.union({
   ProductDetail: Route.make("/products/:id", { params: { id: Schema.String } }),
   Analytics: Route.make("/analytics"),
   Status: Route.make("/status", {
-    search: { mode: Schema.optional(Schema.Literals(["ok", "fail-ssr", "fail-refresh"])) }
+    search: { mode: Schema.optional(Schema.Literals(["ok", "fail-ssr", "fail-ssr-recover", "fail-refresh"])) }
   }),
   Order: Route.make("/order"),
   Warehouse: Route.make("/warehouse"),

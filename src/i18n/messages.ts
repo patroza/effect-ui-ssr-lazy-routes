@@ -104,6 +104,7 @@ export const MESSAGE_KEYS = [
   "status.scenariosAria",
   "status.scenarioOk",
   "status.scenarioFailSsr",
+  "status.scenarioFailSsrRecover",
   "status.scenarioFailRefresh",
   "status.loading",
   "status.loadErrorTitle",

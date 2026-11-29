@@ -6,7 +6,7 @@ import { spawn } from "node:child_process"
 import { request, type IncomingHttpHeaders } from "node:http"
 import { fileURLToPath } from "node:url"
 import { Effect, Exit, Layer, Option } from "effect"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { type Rpc, RpcClient, type RpcClientError, type RpcGroup, RpcSerialization } from "effect/rpc"
 import * as AnalyticsRpcs from "../src/analytics/domain/AnalyticsRpcs.ts"
 import * as OrderRpcs from "../src/order/domain/OrderRpcs.ts"
@@ -74,6 +74,7 @@ const checks = [
   { path: "/analytics", status: 200, marker: "SENTINEL:analytics-page", preload: /AnalyticsPage-/ },
   { path: "/status", status: 200, marker: "SENTINEL:status-page", preload: /StatusPage-/ },
   { path: "/status?mode=fail-ssr", status: 503, marker: "SENTINEL:status-page", preload: /StatusPage-/ },
+  { path: "/status?mode=fail-ssr-recover", status: 503, marker: "SENTINEL:status-page", preload: /StatusPage-/ },
   { path: "/status?mode=fail-refresh", status: 200, marker: "SENTINEL:status-page", preload: /StatusPage-/ },
   { path: "/order", status: 200, marker: "SENTINEL:order-form-page", preload: /OrderFormPage-/ },
   { path: "/warehouse", status: 200, marker: "SENTINEL:warehouse-page", preload: /WarehousePage-/ },
@@ -90,7 +91,8 @@ const report = (ok: boolean, label: string, detail: string): void => {
 const runRpc = <Rpcs extends Rpc.Any, A, E>(
   group: RpcGroup.RpcGroup<Rpcs>,
   path: string,
-  fn: (client: RpcClient.RpcClient<Rpcs, RpcClientError.RpcClientError>) => Effect.Effect<A, E>
+  fn: (client: RpcClient.RpcClient<Rpcs, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
+  headers?: Readonly<Record<string, string>>
 ) =>
   Effect.gen(function* () {
     const client = yield* RpcClient.make(group)
@@ -100,7 +102,14 @@ const runRpc = <Rpcs extends Rpc.Any, A, E>(
     Effect.provide(
       RpcClient.layerProtocolHttp({ url: `${base}${path}` }).pipe(
         Layer.provide(RpcSerialization.layerJson),
-        Layer.provide(FetchHttpClient.layer)
+        Layer.provide(
+          headers === undefined
+            ? FetchHttpClient.layer
+            : Layer.effect(
+                HttpClient.HttpClient,
+                Effect.map(HttpClient.HttpClient, HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)))
+              ).pipe(Layer.provide(FetchHttpClient.layer))
+        )
       )
     ),
     Effect.runPromise
@@ -253,6 +262,41 @@ try {
     `revision=${statusOk.revision} services=${statusOk.services.length}`
   )
 
+  const statusRecoverEn = await runRpc(StatusRpcs.StatusRpcs, "/rpc/status", (client) =>
+    client.getStatus({ mode: "fail-ssr-recover" })
+  )
+  report(
+    statusRecoverEn.mode === "fail-ssr-recover" &&
+      statusRecoverEn.revision > 0 &&
+      statusRecoverEn.note === "Recovered in browser after SSR failure",
+    "POST /rpc/status getStatus (fail-ssr-recover en)",
+    `revision=${statusRecoverEn.revision} note="${statusRecoverEn.note}"`
+  )
+
+  const statusRecoverDe = await runRpc(
+    StatusRpcs.StatusRpcs,
+    "/rpc/status",
+    (client) => client.getStatus({ mode: "fail-ssr-recover" }),
+    { "accept-language": "de-DE", "x-app-locale": "de" }
+  )
+  report(
+    statusRecoverDe.mode === "fail-ssr-recover" &&
+      statusRecoverDe.revision > statusRecoverEn.revision &&
+      statusRecoverDe.note === "Nach SSR-Fehler im Browser wiederhergestellt",
+    "POST /rpc/status getStatus (fail-ssr-recover de)",
+    `revision=${statusRecoverDe.revision} note="${statusRecoverDe.note}"`
+  )
+
+  // Reloading /status?mode=fail-ssr-recover after CSR recovery must STILL return HTTP 503.
+  const reloadFailSsrRecover = await fetch(`${base}/status?mode=fail-ssr-recover`)
+  const reloadFailSsrRecoverHtml = await reloadFailSsrRecover.text()
+  report(
+    reloadFailSsrRecover.status === 503 &&
+      reloadFailSsrRecoverHtml.includes("Status backend unavailable during SSR; retry in browser to recover"),
+    "GET /status?mode=fail-ssr-recover (reload after CSR recovery)",
+    `status=${reloadFailSsrRecover.status}`
+  )
+
   const takenOrderCode = await runRpc(OrderRpcs.OrderRpcs, "/rpc/order", (client) =>
     client.checkOrderCode({ code: "taken-code" })
   )
@@ -356,6 +400,12 @@ try {
       status: 503,
       snippet: "Systemstatus konnte nicht geladen werden",
       secondary: "Status-Backend während SSR nicht verfügbar"
+    },
+    {
+      path: "/status?mode=fail-ssr-recover",
+      status: 503,
+      snippet: "Systemstatus konnte nicht geladen werden",
+      secondary: "Status-Backend während SSR nicht verfügbar; im Browser erneut versuchen zum Wiederherstellen"
     },
     { path: "/order", status: 200, snippet: "Individuelle Studiobestellung", secondary: "Erika Mustermann" },
     { path: "/warehouse", status: 200, snippet: "Lager-Command-Konsole", secondary: "Rollenprüfung" },

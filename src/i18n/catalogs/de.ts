@@ -85,6 +85,7 @@ export const catalog: MessageCatalog = {
   "status.scenariosAria": "Status-Szenarien",
   "status.scenarioOk": "Normal",
   "status.scenarioFailSsr": "SSR-Fehler",
+  "status.scenarioFailSsrRecover": "SSR-Fehler → CSR OK",
   "status.scenarioFailRefresh": "SSR OK → Aktualisierungsfehler",
   "status.loading": "Status wird geladen…",
   "status.loadErrorTitle": "Systemstatus konnte nicht geladen werden",

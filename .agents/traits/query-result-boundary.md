@@ -9,7 +9,8 @@ requirement: |
   - `QueryResult.isInitial(result)`: loading UI only (never reached during hydrated SSR; valid for cold
     client navigation or fallback mounts).
   - `QueryResult.isFailure(result)`: reached only when no prior data exists (`Failure.previousSuccess` is
-    `None`); render a dedicated error component with Retry (`QueryResult.errorPanel`) and HTTP `503` on SSR
+    `None`); render a dedicated error component with Retry (`QueryResult.errorPanel`, reflecting `failure.waiting`
+    by disabling Retry and showing the retrying label during in-flight retries) and HTTP `503` on SSR
     (`data-http-status="503"`), never turning a failure into `undefined` or a blank state.
   - Ready happy path (after the early returns, or inside `QueryResult.isReady(result)`): guaranteed
     non-optional `data: A` with zero downstream `data === undefined` checks; render an inline

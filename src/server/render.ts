@@ -7,6 +7,7 @@ import * as I18n from "../i18n/I18n.ts"
 import * as Status from "../lib/status.ts"
 import * as Routes from "../routes.ts"
 import * as Assets from "./assets.ts"
+import * as RenderPhase from "./renderPhase.ts"
 
 /** A rendered document and the status the render itself implies. */
 export interface RenderedPage {
@@ -101,6 +102,7 @@ export const renderPageEffect = Effect.fn("renderPage")(function* (
     Effect.map(Router.props(Routes.AppRoute), (props) => ({ ...props, locale })),
     { budget: "1 second" }
   ).pipe(
+    Effect.provideService(RenderPhase.RenderPhase, "ssr"),
     Effect.updateService(
       HttpClient.HttpClient,
       HttpClient.mapRequest(
