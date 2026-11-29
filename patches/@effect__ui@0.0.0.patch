@@ -1,0 +1,407 @@
+diff --git a/dist/Command.d.ts b/dist/Command.d.ts
+index cb6f95204b58e1a87597f641c0daf676c5b7123b..15884c2528703be1d39ac22572563d462fb5df37 100644
+--- a/dist/Command.d.ts
++++ b/dist/Command.d.ts
+@@ -339,6 +339,25 @@ export declare const SpanContext: Schema.Struct<{
+  * @since 0.1.0
+  */
+ export type SpanContext = typeof SpanContext.Type;
++/**
++ * Primitive attributes attached to an OpenTelemetry span link.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLinkAttributes = Readonly<Record<string, string | number | boolean>>;
++/**
++ * A causal OpenTelemetry span link attached to a Command run via `Command.withSpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLink = {
++    readonly span: SpanContext;
++    readonly attributes?: SpanLinkAttributes | undefined;
++};
+ /**
+  * The data every issued Command carries, matched or not.
+  *
+@@ -359,6 +378,10 @@ export interface Data extends Declared {
+      * the run starts its own trace.
+      */
+     readonly parentSpan: SpanContext | undefined;
++    /**
++     * Span links attached through `Command.withSpanLink`, or `undefined` when none.
++     */
++    readonly spanLinks: ReadonlyArray<SpanLink> | undefined;
+ }
+ /**
+  * The shared fields of an issued Command.
+@@ -1716,6 +1739,23 @@ export declare const withParentSpan: {
+      */
+     <C extends Awaitable>(self: C, span: SpanContext | null | undefined): C;
+ };
++/**
++ * Attaches an OpenTelemetry span link to a Command run, correlating an
++ * independent root trace with an earlier span context (for example across
++ * human think-time pauses).
++ *
++ * Works on issued and unmatched Commands of both `"Effect"` and `"Stream"`
++ * kinds, on either side of `match` and `map`. Passing `null`, `undefined`, or
++ * the all-zero `noSpan` is a no-op. Multiple calls append to `spanLinks`.
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export declare const withSpanLink: {
++    (span: SpanContext | null | undefined, attributes?: SpanLinkAttributes): <C extends Awaitable>(self: C) => C;
++    <C extends Awaitable>(self: C, span: SpanContext | null | undefined, attributes?: SpanLinkAttributes): C;
++};
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/dist/Command.js b/dist/Command.js
+index c3bf283dcc0f0e5c158991c1be5983654d344b7b..ff338659784eb079281ec9b8a4561c2d6e5f4bab 100644
+--- a/dist/Command.js
++++ b/dist/Command.js
+@@ -183,6 +183,7 @@ const define = (name, options, unmatched, issue) => {
+         "~group": source,
+         argsSchema,
+         parentSpan: undefined,
++        spanLinks: undefined,
+         afterRefetch: undefined,
+         resolve: identity,
+         reject: undefined,
+@@ -697,6 +698,31 @@ export const withParentSpan = /*#__PURE__*/dual(2, (self, span) => {
+     parentSpan: spanContextOf(span)
+   }, UnmatchedTypeId in self);
+ });
++/**
++ * Attaches an OpenTelemetry span link to a Command run, correlating an
++ * independent root trace with an earlier span context (for example across
++ * human think-time pauses).
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const withSpanLink = /*#__PURE__*/dual(args => isCommand(args[0]), (self, span, attributes) => {
++  if (span == null || span.traceId === noSpan.traceId || span.spanId === noSpan.spanId) return self;
++  const link = attributes === undefined ? {
++    span: spanContextOf(span)
++  } : {
++    span: spanContextOf(span),
++    attributes: {
++      ...attributes
++    }
++  };
++  const existing = self.spanLinks;
++  return makeIssued({
++    ...self,
++    spanLinks: existing === undefined ? [link] : [...existing, link]
++  }, UnmatchedTypeId in self);
++});
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/dist/MessageLog.d.ts b/dist/MessageLog.d.ts
+index 38340659060ed218159e9187bff38ab0475faceb..f01e0c44829e2dcbe0e7d8a781b1af3fec7670b9 100644
+--- a/dist/MessageLog.d.ts
++++ b/dist/MessageLog.d.ts
+@@ -592,6 +592,8 @@ export interface CommandStarted extends InstanceBase {
+     readonly traceId: string;
+     /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan`. */
+     readonly parentSpanId?: string;
++    /** Span links attached to the run through `Command.withSpanLink`. */
++    readonly links?: ReadonlyArray<Command.SpanLink>;
+ }
+ /**
+  * A Command run ended with a result.
+@@ -1271,6 +1273,14 @@ export declare const Wire: Schema.Union<readonly [Schema.TaggedStruct<"Hello", {
+     readonly spanId: Schema.String;
+     readonly traceId: Schema.String;
+     readonly parentSpanId: Schema.optionalKey<Schema.String>;
++    readonly links: Schema.optionalKey<Schema.$Array<Schema.Struct<{
++        readonly span: Schema.Struct<{
++            readonly traceId: Schema.String;
++            readonly spanId: Schema.String;
++            readonly sampled: Schema.Boolean;
++        }>;
++        readonly attributes: Schema.optionalKey<Schema.$Record<Schema.String, Schema.Union<readonly [Schema.String, Schema.Number, Schema.Boolean]>>>;
++    }>>>;
+ }>, Schema.TaggedStruct<"CommandAwaiting", {
+     readonly seq: Schema.Number;
+     readonly at: Schema.Number;
+diff --git a/dist/MessageLog.js b/dist/MessageLog.js
+index ba5cfb12778641997b5248aa3eb6a6bf3d5f47b0..ebeb67b4b6a9ad6c5588e6dea633c946695bf214 100644
+--- a/dist/MessageLog.js
++++ b/dist/MessageLog.js
+@@ -247,6 +247,14 @@ const RunWire = {
+  * @category Wire
+  * @since 0.1.0
+  */
++const SpanLinkWire = /*#__PURE__*/Schema.Struct({
++  span: /*#__PURE__*/Schema.Struct({
++    traceId: Schema.String,
++    spanId: Schema.String,
++    sampled: Schema.Boolean
++  }),
++  attributes: /*#__PURE__*/Schema.optionalKey(/*#__PURE__*/Schema.Record(Schema.String, /*#__PURE__*/Schema.Union([Schema.String, Schema.Number, Schema.Boolean])))
++});
+ export const Wire = /*#__PURE__*/Schema.Union([/*#__PURE__*/Schema.TaggedStruct("Hello", {
+   version: Schema.Number,
+   host: /*#__PURE__*/Schema.Literals(["browser", "server", "terminal", "test"])
+@@ -341,7 +349,8 @@ export const Wire = /*#__PURE__*/Schema.Union([/*#__PURE__*/Schema.TaggedStruct(
+   issued: IssuedWire,
+   spanId: Schema.String,
+   traceId: Schema.String,
+-  parentSpanId: /*#__PURE__*/Schema.optionalKey(Schema.String)
++  parentSpanId: /*#__PURE__*/Schema.optionalKey(Schema.String),
++  links: /*#__PURE__*/Schema.optionalKey(/*#__PURE__*/Schema.Array(SpanLinkWire))
+ }), /*#__PURE__*/Schema.TaggedStruct("CommandAwaiting", {
+   ...InstanceWire,
+   name: Schema.String,
+@@ -640,6 +649,9 @@ export const makeEncoder = options => {
+             traceId: entry.traceId,
+             ...(entry.parentSpanId === undefined ? undefined : {
+               parentSpanId: entry.parentSpanId
++            }),
++            ...(entry.links === undefined ? undefined : {
++              links: entry.links
+             })
+           };
+         case "CommandAwaiting":
+diff --git a/dist/internal/commandRun.js b/dist/internal/commandRun.js
+index b0620932f91ad89df3ffa3f38a4ea0f8a688f2ca..33552b7ee4479fa5e5a79caf6065bec31e66f2ba 100644
+--- a/dist/internal/commandRun.js
++++ b/dist/internal/commandRun.js
+@@ -162,11 +162,19 @@ class Runs {
+       message: run.message
+     };
+     const parentSpan = command.parentSpan;
++    const spanLinks = command.spanLinks;
++    const links = spanLinks === undefined || spanLinks.length === 0 ? undefined : spanLinks.map(link => ({
++      span: Tracer.externalSpan(link.span),
++      attributes: link.attributes ?? {}
++    }));
+     const program = Effect.useSpan(command.name,
+     // Without a parent the run starts its own trace: the runtime's span is the mount's, stale for a click.
+     {
+       attributes,
+       parent: parentSpan && Tracer.externalSpan(parentSpan),
++      ...(links !== undefined ? {
++        links
++      } : undefined),
+       root: true
+     }, span => {
+       if (run.done || inst.closed) return Effect.interrupt;
+@@ -182,6 +190,9 @@ class Runs {
+           traceId: span.traceId,
+           ...(Option.isSome(span.parent) ? {
+             parentSpanId: span.parent.value.spanId
++          } : undefined),
++          ...(spanLinks !== undefined && spanLinks.length > 0 ? {
++            links: spanLinks
+           } : undefined)
+         }));
+       }
+diff --git a/src/Command.ts b/src/Command.ts
+index c93fe73c19b6c59c0dbb181cc5cc031d01027e9b..f022dd0551470b94846db3f393dfbe326b00a996 100644
+--- a/src/Command.ts
++++ b/src/Command.ts
+@@ -381,6 +381,27 @@ export const SpanContext = /*#__PURE__*/ Schema.Struct({
+  */
+ export type SpanContext = typeof SpanContext.Type
+ 
++/**
++ * Primitive attributes attached to an OpenTelemetry span link.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLinkAttributes = Readonly<Record<string, string | number | boolean>>
++
++/**
++ * A causal OpenTelemetry span link attached to a Command run via `Command.withSpanLink`.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export type SpanLink = {
++  readonly span: SpanContext
++  readonly attributes?: SpanLinkAttributes | undefined
++}
++
+ /**
+  * The data every issued Command carries, matched or not.
+  *
+@@ -401,6 +422,10 @@ export interface Data extends Declared {
+    * the run starts its own trace.
+    */
+   readonly parentSpan: SpanContext | undefined
++  /**
++   * Span links attached through `Command.withSpanLink`, or `undefined` when none.
++   */
++  readonly spanLinks: ReadonlyArray<SpanLink> | undefined
+   /**
+    * The args Schema, for the log.
+    *
+@@ -1123,6 +1148,7 @@ const define = (
+         "~group": source,
+         argsSchema,
+         parentSpan: undefined,
++        spanLinks: undefined,
+         afterRefetch: undefined,
+         resolve: identity,
+         reject: undefined,
+@@ -2409,6 +2435,54 @@ export const withParentSpan: {
+   }
+ )
+ 
++/**
++ * Attaches an OpenTelemetry span link to a Command run, correlating an
++ * independent root trace with an earlier span context (for example across
++ * human think-time pauses).
++ *
++ * Works on issued and unmatched Commands of both `"Effect"` and `"Stream"`
++ * kinds, on either side of `match` and `map`. Passing `null`, `undefined`, or
++ * the all-zero `noSpan` is a no-op. Multiple calls append to `spanLinks`.
++ *
++ * @stability experimental
++ * @category mapping
++ * @since 0.1.0
++ */
++export const withSpanLink: {
++  (
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): <C extends Awaitable>(self: C) => C
++  <C extends Awaitable>(
++    self: C,
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): C
++} = dual(
++  (args) => isCommand(args[0]),
++  (
++    self: Awaitable,
++    span: SpanContext | null | undefined,
++    attributes?: SpanLinkAttributes
++  ): any => {
++    if (
++      span == null || span.traceId === noSpan.traceId ||
++      span.spanId === noSpan.spanId
++    ) return self
++    const link: SpanLink = attributes === undefined
++      ? { span: spanContextOf(span) }
++      : { span: spanContextOf(span), attributes: { ...attributes } }
++    const existing = (self as unknown as Fields).spanLinks
++    return makeIssued(
++      {
++        ...(self as unknown as Fields),
++        spanLinks: existing === undefined ? [link] : [...existing, link]
++      },
++      UnmatchedTypeId in self
++    )
++  }
++)
++
+ /**
+  * Issues a Command that interrupts the running and queued runs of another one.
+  *
+diff --git a/src/MessageLog.ts b/src/MessageLog.ts
+index 529efddd755a4c934a415ad99dccf2a036d95607..3b4b4515d1871d09cbbb5e16547df5f8005f0ba4 100644
+--- a/src/MessageLog.ts
++++ b/src/MessageLog.ts
+@@ -634,6 +634,8 @@ export interface CommandStarted extends InstanceBase {
+   readonly traceId: string
+   /** The parent span id, when the run continues an earlier trace through `Command.withParentSpan`. */
+   readonly parentSpanId?: string
++  /** Span links attached to the run through `Command.withSpanLink`. */
++  readonly links?: ReadonlyArray<Command.SpanLink>
+ }
+ 
+ /**
+@@ -1136,6 +1138,20 @@ const RunWire = {
+   traceId: Schema.NullOr(Schema.String)
+ }
+ 
++const SpanLinkWire = Schema.Struct({
++  span: Schema.Struct({
++    traceId: Schema.String,
++    spanId: Schema.String,
++    sampled: Schema.Boolean
++  }),
++  attributes: Schema.optionalKey(
++    Schema.Record(
++      Schema.String,
++      Schema.Union([Schema.String, Schema.Number, Schema.Boolean])
++    )
++  )
++})
++
+ /**
+  * The versioned, one-way Schema of what a log sends: a `Hello` once per
+  * connection, then entries with their values already encoded.
+@@ -1292,7 +1308,8 @@ export const Wire = Schema.Union([
+     issued: IssuedWire,
+     spanId: Schema.String,
+     traceId: Schema.String,
+-    parentSpanId: Schema.optionalKey(Schema.String)
++    parentSpanId: Schema.optionalKey(Schema.String),
++    links: Schema.optionalKey(Schema.Array(SpanLinkWire))
+   }),
+   Schema.TaggedStruct("CommandAwaiting", {
+     ...InstanceWire,
+@@ -1700,7 +1717,10 @@ export const makeEncoder = (options?: {
+             traceId: entry.traceId,
+             ...(entry.parentSpanId === undefined
+               ? undefined
+-              : { parentSpanId: entry.parentSpanId })
++              : { parentSpanId: entry.parentSpanId }),
++            ...(entry.links === undefined
++              ? undefined
++              : { links: entry.links })
+           }
+         case "CommandAwaiting":
+           return {
+diff --git a/src/internal/commandRun.ts b/src/internal/commandRun.ts
+index 94a1b222efe98141177448757ae0b567ab392ff6..06dcecac68e0896f8ab65d3c84ee8a115c9ffd1c 100644
+--- a/src/internal/commandRun.ts
++++ b/src/internal/commandRun.ts
+@@ -208,12 +208,20 @@ class Runs implements Kernel.Runs {
+       ? { path: inst.path, mode: command.mode }
+       : { path: inst.path, mode: command.mode, message: run.message }
+     const parentSpan = command.parentSpan
++    const spanLinks = command.spanLinks
++    const links = spanLinks === undefined || spanLinks.length === 0
++      ? undefined
++      : spanLinks.map((link) => ({
++        span: Tracer.externalSpan(link.span),
++        attributes: link.attributes ?? {}
++      }))
+     const program = Effect.useSpan(
+       command.name,
+       // Without a parent the run starts its own trace: the runtime's span is the mount's, stale for a click.
+       {
+         attributes,
+         parent: parentSpan && Tracer.externalSpan(parentSpan),
++        ...(links !== undefined ? { links } : undefined),
+         root: true
+       },
+       (span): Effect.Effect<unknown, unknown, any> => {
+@@ -231,6 +239,9 @@ class Runs implements Kernel.Runs {
+               traceId: span.traceId,
+               ...(Option.isSome(span.parent)
+                 ? { parentSpanId: span.parent.value.spanId }
++                : undefined),
++              ...(spanLinks !== undefined && spanLinks.length > 0
++                ? { links: spanLinks }
+                 : undefined)
+             })
+           )

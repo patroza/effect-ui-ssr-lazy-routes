@@ -207,6 +207,7 @@ const issuePendingAction = (
     readonly simulateConflict: boolean
     readonly simulateExpired: boolean
     readonly parentSpan?: Command.SpanContext | undefined
+    readonly linkSpan?: Command.SpanContext | undefined
   }
 ) => {
   const intent = intentOfAction(action)
@@ -275,6 +276,10 @@ const issuePendingAction = (
         simulateExpired: options.simulateExpired
       }).pipe(
         Command.withParentSpan(options.parentSpan),
+        Command.withSpanLink(options.linkSpan, {
+          "link.type": "follows-from",
+          "workflow.phase": "confirm"
+        }),
         Command.match({
           onSuccess: (value) =>
             WarehouseMessage.SucceededRelease({
@@ -307,6 +312,10 @@ const issuePendingAction = (
         simulateExpired: options.simulateExpired
       }).pipe(
         Command.withParentSpan(options.parentSpan),
+        Command.withSpanLink(options.linkSpan, {
+          "link.type": "follows-from",
+          "workflow.phase": "confirm"
+        }),
         Command.match({
           onSuccess: (value) =>
             WarehouseMessage.ProgressedDispatch({
@@ -401,8 +410,9 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
 
   const startPendingAction = (
     action: PendingRetryAction,
-    parentSpan?: Command.SpanContext | undefined,
     overrides?: {
+      readonly parentSpan?: Command.SpanContext | undefined
+      readonly linkSpan?: Command.SpanContext | undefined
       readonly simulateExpired?: boolean
       readonly clearSessionPrompt?: boolean
       readonly blockFormSubmitted?: SchemaForm.FormState<Warehouse.BlockCartFormValues>
@@ -414,7 +424,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     const effect = issuePendingAction(action, {
       simulateConflict: model.simCheckoutConflict,
       simulateExpired: overrides?.simulateExpired ?? model.simSessionExpired,
-      parentSpan
+      parentSpan: overrides?.parentSpan,
+      linkSpan: overrides?.linkSpan
     })
     switch (action._tag) {
       case "RetryUnblock":
@@ -554,7 +565,6 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           reason: derived.decoded.value.reason,
           note: derived.decoded.value.note
         },
-        undefined,
         { blockFormSubmitted: submitted }
       )
     },
@@ -597,7 +607,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ConfirmedReleaseCart: () => {
       const alert = $.model.releaseAlert
       if (alert === null || alert.submitting) return $.model
-      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight }, alert.span)
+      return startPendingAction({ _tag: "RetryRelease", preflight: alert.preflight }, { linkSpan: alert.span })
     },
 
     SucceededRelease: ({ cartCode, clearedPicks }) => {
@@ -659,7 +669,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
           preflight: modal.preflight,
           auditNote: modal.auditNote
         },
-        modal.span
+        { linkSpan: modal.span }
       )
     },
 
@@ -799,7 +809,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
         sessionPrompt: { ...prompt, refreshing: true }
       }).run(
         WarehouseCommands.RefreshSession.make().pipe(
-          Command.withParentSpan(prompt.span),
+          Command.withSpanLink(prompt.span, {
+            "link.type": "follows-from",
+            "workflow.phase": "session-refresh"
+          }),
           Command.match({
             onSuccess: (_result, span) => WarehouseMessage.SucceededSessionRefresh({ span }),
             onFailure: (error) => WarehouseMessage.FailedSessionRefresh({ error })
@@ -811,7 +824,8 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     SucceededSessionRefresh: ({ span }) => {
       const prompt = $.model.sessionPrompt
       if (prompt === null) return $.model
-      return startPendingAction(prompt.pending, span, {
+      return startPendingAction(prompt.pending, {
+        parentSpan: span,
         simulateExpired: false,
         clearSessionPrompt: true
       })
