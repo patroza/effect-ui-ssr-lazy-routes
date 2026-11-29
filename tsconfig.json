@@ -15,10 +15,11 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
     "skipLibCheck": true,
     "allowJs": true,
     "checkJs": true,
     "noEmit": true
   },
-  "include": ["src", "test", "vite.config.ts", "scripts"]
+  "include": ["src", "test", "vite.config.ts", "knip.ts", "scripts"]
 }
