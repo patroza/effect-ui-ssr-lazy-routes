@@ -73,7 +73,7 @@ let currentHandlerModule: typeof Handler | undefined
 let currentAppServer: Promise<Handler.ManagedNodeHandler> | undefined
 
 const getAppServer = async (): Promise<Handler.ManagedNodeHandler> => {
-  const [handlerModule, { devAssetsFor }] = await Promise.all([
+  const [handlerModule, { devAssetsFor, devIlhaAssets }] = await Promise.all([
     runner.import<typeof Handler>("/src/server/handler.ts"),
     runner.import<typeof Assets>("/src/server/assets.ts")
   ])
@@ -82,6 +82,7 @@ const getAppServer = async (): Promise<Handler.ManagedNodeHandler> => {
     currentHandlerModule = handlerModule
     currentAppServer = handlerModule.createAppServer({
       assetsFor: (route) => devAssetsFor(route._tag),
+      ilhaAssetsFor: () => devIlhaAssets(),
       transformHtml: (url, html) => vite.transformIndexHtml(url, html)
     })
     if (previous !== undefined) {

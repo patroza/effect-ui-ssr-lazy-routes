@@ -32,6 +32,7 @@ export interface PageAssets {
 }
 
 export const ENTRY_SOURCE = "src/main.ts"
+export const ILHA_ENTRY_SOURCE = "src/ilha/entry.ts"
 const ENTRY_STYLESHEET = "src/index.css"
 
 /** Dev-only route stylesheets in addition to `ENTRY_STYLESHEET`. */
@@ -114,6 +115,34 @@ export const devAssetsFor = (tag: Routes.AppRouteTag): PageAssets => ({
   scripts: [`/${ENTRY_SOURCE}`],
   modulePreloads: [],
   stylesheets: [devStylesheetUrl(ENTRY_STYLESHEET), ...(routeDevStylesheets[tag] ?? []).map(devStylesheetUrl)]
+})
+
+/**
+ * Production assets for the standalone Ilha Products island (`/ilha/products`).
+ * Loads the shared Tailwind stylesheet plus ONLY the Ilha island entry and
+ * active locale chunk — zero `@effect/ui` main entry JS.
+ */
+export const resolveIlhaAssets = (manifest: Manifest, locale: I18n.AppLocale = "en"): PageAssets => {
+  const island = staticClosure(manifest, ILHA_ENTRY_SOURCE)
+  const islandChunk = island[0]
+  if (islandChunk === undefined) throw new Error(`Manifest has no entry for "${ILHA_ENTRY_SOURCE}"`)
+  const localeSource = localeSources[locale]
+  const localeChunks = manifest[localeSource] !== undefined ? staticClosure(manifest, localeSource) : []
+  const appCss = manifest[ENTRY_SOURCE]?.css ?? []
+  return {
+    scripts: [url(islandChunk.file)],
+    modulePreloads: unique([...island, ...localeChunks].map((chunk) => url(chunk.file))).filter(
+      (href) => href !== url(islandChunk.file)
+    ),
+    stylesheets: unique([...appCss, ...island.flatMap((chunk) => chunk.css ?? [])].map(url))
+  }
+}
+
+/** Dev assets for `/ilha/products`: global Tailwind stylesheet + Vite-served Ilha island entry. */
+export const devIlhaAssets = (): PageAssets => ({
+  scripts: [`/${ILHA_ENTRY_SOURCE}`],
+  modulePreloads: [],
+  stylesheets: [devStylesheetUrl(ENTRY_STYLESHEET)]
 })
 
 const escapeAttribute = (value: string): string =>

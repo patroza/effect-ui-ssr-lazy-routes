@@ -428,6 +428,30 @@ try {
     "POST /rpc/warehouse preflightReleaseCart (CartInUseError)",
     Exit.isFailure(inUseExit) ? "CartInUseError" : "unexpected success"
   )
+
+  // Standalone Ilha + @ilha/model island route (/ilha/products) in EN and DE.
+  const ilhaEnRes = await fetch(`${base}/ilha/products?q=mug`)
+  const ilhaEnHtml = await ilhaEnRes.text()
+  const ilhaEnOk =
+    ilhaEnRes.status === 200 &&
+    ilhaEnHtml.includes('lang="en"') &&
+    ilhaEnHtml.includes("data-ilha-state=") &&
+    ilhaEnHtml.includes('id="ilha-props"') &&
+    ilhaEnHtml.includes("Enamel camp mug") &&
+    /\/assets\/ilha-products-.*\.js/.test(ilhaEnHtml) &&
+    !/\/assets\/main-.*\.js/.test(ilhaEnHtml)
+  report(ilhaEnOk, "GET /ilha/products?q=mug (EN)", `status=${ilhaEnRes.status}`)
+
+  const ilhaDeRes = await fetch(`${base}/ilha/products`, { headers: { cookie: "locale=de" } })
+  const ilhaDeHtml = await ilhaDeRes.text()
+  const ilhaDeOk =
+    ilhaDeRes.status === 200 &&
+    ilhaDeHtml.includes('lang="de"') &&
+    ilhaDeHtml.includes("data-ilha-state=") &&
+    ilhaDeHtml.includes("Keramik-Handfilter") &&
+    /\/assets\/de-.*\.js/.test(ilhaDeHtml) &&
+    !/\/assets\/en-.*\.js/.test(ilhaDeHtml)
+  report(ilhaDeOk, "GET /ilha/products (Cookie: locale=de)", `status=${ilhaDeRes.status}`)
 } finally {
   if (server.exitCode === null && server.signalCode === null) {
     server.kill("SIGTERM")

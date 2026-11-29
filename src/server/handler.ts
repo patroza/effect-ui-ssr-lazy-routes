@@ -5,8 +5,9 @@ import { NodeHttpServer } from "@effect/platform-node"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type * as Routes from "../routes.ts"
-import type * as Assets from "./assets.ts"
+import * as Assets from "./assets.ts"
 import * as I18n from "../i18n/I18n.ts"
+import * as IlhaProducts from "./ilhaProducts.ts"
 import * as ServerLocale from "./locale.ts"
 import * as Render from "./render.ts"
 import * as Rpc from "./rpc.ts"
@@ -35,6 +36,8 @@ export const contentSecurityPolicy =
 export interface AppHandlerOptions {
   /** Decides which assets the document loads for the matched route and locale. */
   readonly assetsFor: (route: Routes.AppRouteValue, locale?: I18n.AppLocale) => Assets.PageAssets
+  /** Decides which assets `/ilha/products` loads for the active locale. */
+  readonly ilhaAssetsFor?: ((locale: I18n.AppLocale) => Assets.PageAssets) | undefined
   /** The built client directory (`dist/client`) to serve files from. Omit in dev (Vite serves them). */
   readonly clientDir?: string | undefined
   /** Optional HTML transform (used in dev for Vite's `transformIndexHtml` so DevTools & HMR tags are injected). */
@@ -189,6 +192,21 @@ const handlePageOrStatic = (
     }
 
     const locale = resolveRequestLocale(request)
+    if (url.pathname === "/ilha/products") {
+      const ilhaAssets = (options.ilhaAssetsFor ?? Assets.devIlhaAssets)(locale)
+      const rawHtml = yield* IlhaProducts.renderIlhaProductsPageEffect(url, ilhaAssets, locale)
+      const { transformHtml } = options
+      const html =
+        transformHtml === undefined
+          ? rawHtml
+          : yield* Effect.tryPromise(() => transformHtml(url.pathname + url.search, rawHtml))
+      return textReply(
+        method,
+        200,
+        { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", vary: "Cookie", ...security },
+        html
+      )
+    }
     const page = yield* Render.renderPageEffect(
       url.pathname + url.search,
       (route, activeLocale) => options.assetsFor(route, activeLocale),
@@ -272,7 +290,7 @@ export const makeHttpAppEffect = (options: AppHandlerOptions) => {
   )
 }
 
-const handlersLayer = Rpc.HandlersLayer.pipe(Layer.provide(Rpc.ServerStoresLayer))
+const handlersLayer = Rpc.HandlersLayer.pipe(Layer.provideMerge(Rpc.ServerStoresLayer))
 
 /** Complete server dependency graph: shared stores + per-group RPC handlers + in-process SSR HTTP client. */
 export const serverRuntimeLayer = Layer.mergeAll(
