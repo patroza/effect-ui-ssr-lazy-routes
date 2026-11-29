@@ -1,7 +1,7 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Input, Toggle } from "@effect/ui-kit"
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import type { AsyncResult } from "effect/reactivity"
 import * as Design from "../design/classes.ts"
 import * as QueryResult from "../design/queryResult.ts"
@@ -17,14 +17,25 @@ const PRODUCTS_PAGE_CHUNK = "SENTINEL:products-page"
 // and pass it to `Router.patchSearch`.
 const ProductsRoute = Routes.AppRoute.subset(["Products"])
 
+// The compare list is local state: it is serialized by the server and adopted
+// by the client on hydration, and survives search updates (no remount).
+schema ProductsModel {
+  readonly compared: ReadonlyArray<string>
+}
+
 const ProductsPageMessage = UiSchema.TaggedEnum({
   UpdatedQuery: { text: Schema.String },
   ToggledCompare: { id: Schema.String },
   ClickedRefresh: {}
 })
 
-const RefreshProducts = Command.make("RefreshProducts", { args: { q: Schema.optional(Schema.String) } }, ({ q }) =>
-  SearchProducts.SearchProducts.invalidate({ q }).pipe(Effect.as(Component.noop))
+const RefreshProducts = Command.make(
+  "RefreshProducts",
+  { args: { q: Schema.optional(Schema.String) } },
+  effect ({ q }) => {
+    try SearchProducts.SearchProducts.invalidate({ q })
+    return Component.noop
+  }
 )
 
 const renderProductResults = (
@@ -75,25 +86,25 @@ const renderResultsSection = <E>(
   i18n: I18n.I18nTranslator
 ) => {
   const { t } = i18n
-  const results = QueryResult.read(query)
-  if (QueryResult.isInitial(results)) {
-    return h.p.class(Design.ui.muted).attr("data-testid", "products-status").children(t("products.searching"))
+  return match (QueryResult.read(query)) {
+    when { _tag: "Initial" }:
+      h.p.class(Design.ui.muted).attr("data-testid", "products-status").children(t("products.searching"));
+    when let failure and { _tag: "Failure" }:
+      QueryResult.errorPanel(h, failure, {
+        title: t("products.loadErrorTitle"),
+        heading: 2,
+        onRetry: ProductsPageMessage.ClickedRefresh(),
+        t
+      });
+    when let ready and { _tag: "Ready" }:
+      h.div.class(Design.ui.stack).children(
+        QueryResult.refreshErrorBanner(h, ready, {
+          onRetry: ProductsPageMessage.ClickedRefresh(),
+          t
+        }),
+        renderProductResults(h, ready.data, compared, ready.waiting, i18n)
+      );
   }
-  if (QueryResult.isFailure(results)) {
-    return QueryResult.errorPanel(h, results, {
-      title: t("products.loadErrorTitle"),
-      heading: 2,
-      onRetry: ProductsPageMessage.ClickedRefresh(),
-      t
-    })
-  }
-  return h.div.class(Design.ui.stack).children(
-    QueryResult.refreshErrorBanner(h, results, {
-      onRetry: ProductsPageMessage.ClickedRefresh(),
-      t
-    }),
-    renderProductResults(h, results.data, compared, results.waiting, i18n)
-  )
 }
 
 const ProductsPageNoDeps = Html.component({
@@ -102,9 +113,7 @@ const ProductsPageNoDeps = Html.component({
     route: ProductsRoute,
     locale: Schema.optionalKey(I18n.AppLocale)
   }),
-  // The compare list is local state: it is serialized by the server and adopted
-  // by the client on hydration, and survives search updates (no remount).
-  model: Schema.Struct({ compared: Schema.Array(Schema.String) }),
+  model: ProductsModel,
   message: ProductsPageMessage,
   // The results are fetched by the query (and shipped in the server's `~query`),
   // never copied into the Model.
@@ -119,17 +128,20 @@ const ProductsPageNoDeps = Html.component({
 }).make({
   init: () => ({ compared: [] }),
   update: ($, message) =>
-    ProductsPageMessage.match(message, {
+    match (message) {
       // The URL is the only copy of the query: write it with `patchSearch` and
       // the new route comes back as props through the root.
-      UpdatedQuery: ({ text }) =>
-        $.run(Router.patchSearch(Routes.AppRoute, $.props.route, { q: text || undefined }).pipe(Command.asNoop)),
-      ToggledCompare: ({ id }) =>
+      when { _tag: "UpdatedQuery", let text }:
+        Router.patchSearch(Routes.AppRoute, $.props.route, { q: text || undefined })
+          |> Command.asNoop(%)
+          |> $.run(%);
+      when { _tag: "ToggledCompare", let id }:
         $.evolve({
           compared: (compared) => (compared.includes(id) ? compared.filter((other) => other !== id) : [...compared, id])
-        }),
-      ClickedRefresh: () => $.run(RefreshProducts.make({ q: $.props.route.search.q }))
-    }),
+        });
+      when { _tag: "ClickedRefresh" }:
+        $.run(RefreshProducts.make({ q: $.props.route.search.q }));
+    },
   head: ($) => [Head.title(I18n.translatorFor($.props.locale ?? "en").t("products.pageTitle"))],
   view: (h, model) => {
     const i18n = I18n.translatorFor(h.props.locale ?? "en")
@@ -174,4 +186,4 @@ const ProductsPageNoDeps = Html.component({
  * root-provided `RpcClient.Protocol`. `Component.provide` keeps the query and
  * its RPC group inside the Products chunk.
  */
-export const ProductsPage = ProductsPageNoDeps.pipe(Component.provide(SearchProducts.SearchProducts.layer))
+export const ProductsPage = ProductsPageNoDeps |> Component.provide(%, SearchProducts.SearchProducts.layer)

@@ -33,7 +33,7 @@ const manifest: Assets.Manifest = {
     isDynamicEntry: true,
     imports: ["src/main.ts"]
   },
-  "src/pages/ProductsPage.ts": {
+  "src/pages/ProductsPage.vibe": {
     file: "assets/ProductsPage-P1.js",
     isDynamicEntry: true,
     imports: ["src/main.ts", "_catalog-C1.js"]

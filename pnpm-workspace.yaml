@@ -1,3 +1,6 @@
+allowBuilds:
+  dprint: false
+
 minimumReleaseAgeExclude:
   - "@effect/tsgo-darwin-arm64@0.74.1"
   - "@effect/tsgo-darwin-x64@0.74.1"
