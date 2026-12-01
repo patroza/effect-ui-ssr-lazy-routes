@@ -26,6 +26,11 @@ jobs:
           node-version: "24"
           cache: pnpm
 
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -38,8 +43,18 @@ jobs:
           restore-keys: |
             vite-task-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Restore TLA+ tools cache
+        id: tla-tools-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .cache/tla
+          key: tla2tools-1.7.4
+
       - name: Check
         run: pnpm check
+
+      - name: Verify TLA+ models
+        run: pnpm verify:tla
 
       - name: Save Vite Task cache
         if: success()
@@ -47,3 +62,10 @@ jobs:
         with:
           path: node_modules/.vite/task-cache
           key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+
+      - name: Save TLA+ tools cache
+        if: success() && steps.tla-tools-cache.outputs.cache-matched-key != steps.tla-tools-cache.outputs.cache-primary-key
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .cache/tla
+          key: ${{ steps.tla-tools-cache.outputs.cache-primary-key }}

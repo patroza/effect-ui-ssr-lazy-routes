@@ -24,6 +24,11 @@ const unknownCartError = (cartId: string, locale: I18n.AppLocale): ApiError.ApiE
     message: locale === "de" ? `Unbekannter Wagen „${cartId}“` : `Unknown cart "${cartId}"`
   })
 
+const blockedCartError = (cartCode: string, locale: I18n.AppLocale): ApiError.ApiError =>
+  new ApiError.ApiError({
+    message: locale === "de" ? `Wagen ${cartCode} ist gesperrt` : `Cart ${cartCode} is blocked`
+  })
+
 interface WarehouseStoreState {
   readonly carts: ReadonlyArray<StoredWarehouseCart>
   readonly nextBatchNumber: number
@@ -101,6 +106,11 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
       const findCart = (state: WarehouseStoreState, cartId: string): StoredWarehouseCart | undefined =>
         state.carts.find((cart) => cart.id === cartId)
 
+      const replaceCart = (
+        current: WarehouseStoreState,
+        updated: StoredWarehouseCart
+      ): ReadonlyArray<StoredWarehouseCart> => current.carts.map((entry) => (entry.id === updated.id ? updated : entry))
+
       const listCarts = Effect.fn("WarehouseStore.listCarts")(function* (locale: I18n.AppLocale = "en") {
         const state = yield* Ref.get(stateRef)
         return state.carts.map((cart) => toLocalizedCart(cart, locale))
@@ -117,29 +127,55 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "unblockCart" })
         }
-        const state = yield* Ref.get(stateRef)
-        const cart = findCart(state, params.cartId)
-        if (cart === undefined) {
-          return yield* unknownCartError(params.cartId, locale)
-        }
-        if (params.simulateConflict) {
-          return yield* new Warehouse.ResourceCheckoutConflictError({
-            reason: "spot-has-cart",
-            resourceType: "packing-station",
-            resourceName: "Bay-A2"
-          })
-        }
-        const updated: Warehouse.WarehouseCart = {
-          ...cart,
-          status: "Free",
-          blockReason: null,
-          blockNote: null
-        }
-        yield* Ref.update(stateRef, (current) => ({
-          ...current,
-          carts: current.carts.map((entry) => (entry.id === params.cartId ? updated : entry))
-        }))
-        return updated
+        const outcome = yield* Ref.modify(
+          stateRef,
+          (
+            current
+          ): readonly [
+            Effect.Effect<Warehouse.WarehouseCart, ApiError.ApiError | Warehouse.ResourceCheckoutConflictError>,
+            WarehouseStoreState
+          ] => {
+            const cart = findCart(current, params.cartId)
+            if (cart === undefined) {
+              return [Effect.fail(unknownCartError(params.cartId, locale)), current]
+            }
+            if (params.simulateConflict || cart.status === "InUse") {
+              return [
+                Effect.fail(
+                  new Warehouse.ResourceCheckoutConflictError(
+                    params.simulateConflict
+                      ? {
+                          reason: "spot-has-cart",
+                          resourceType: "packing-station",
+                          resourceName: "Bay-A2"
+                        }
+                      : {
+                          reason: "resource-in-use",
+                          resourceType: "cart",
+                          resourceName: cart.code
+                        }
+                  )
+                ),
+                current
+              ]
+            }
+            const updated: Warehouse.WarehouseCart = {
+              ...cart,
+              status: "Free",
+              station: null,
+              blockReason: null,
+              blockNote: null
+            }
+            return [
+              Effect.succeed(updated),
+              {
+                ...current,
+                carts: replaceCart(current, updated)
+              }
+            ]
+          }
+        )
+        return yield* outcome
       })
 
       const blockCart = Effect.fn("WarehouseStore.blockCart")(function* (
@@ -154,7 +190,8 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "blockCart" })
         }
-        if ((params.reason === "damage" || params.reason === "other") && params.note.trim().length < 5) {
+        const trimmedNote = params.note.trim()
+        if ((params.reason === "damage" || params.reason === "other") && trimmedNote.length < 5) {
           return yield* new ApiError.ApiError({
             message:
               locale === "de"
@@ -162,23 +199,30 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
                 : "Notes are required (min 5 characters) for damage or other reasons"
           })
         }
-        const state = yield* Ref.get(stateRef)
-        const cart = findCart(state, params.cartId)
-        if (cart === undefined) {
-          return yield* unknownCartError(params.cartId, locale)
-        }
-        const updated: Warehouse.WarehouseCart = {
-          ...cart,
-          status: "Blocked",
-          station: null,
-          blockReason: params.reason,
-          blockNote: params.note.trim() === "" ? null : params.note.trim()
-        }
-        yield* Ref.update(stateRef, (current) => ({
-          ...current,
-          carts: current.carts.map((entry) => (entry.id === params.cartId ? updated : entry))
-        }))
-        return updated
+        const outcome = yield* Ref.modify(
+          stateRef,
+          (current): readonly [Effect.Effect<Warehouse.WarehouseCart, ApiError.ApiError>, WarehouseStoreState] => {
+            const cart = findCart(current, params.cartId)
+            if (cart === undefined) {
+              return [Effect.fail(unknownCartError(params.cartId, locale)), current]
+            }
+            const updated: Warehouse.WarehouseCart = {
+              ...cart,
+              status: "Blocked",
+              station: null,
+              blockReason: params.reason,
+              blockNote: trimmedNote === "" ? null : trimmedNote
+            }
+            return [
+              Effect.succeed(updated),
+              {
+                ...current,
+                carts: replaceCart(current, updated)
+              }
+            ]
+          }
+        )
+        return yield* outcome
       })
 
       const preflightReleaseCart = Effect.fn("WarehouseStore.preflightReleaseCart")(function* (
@@ -191,22 +235,43 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "releaseCart" })
         }
-        const state = yield* Ref.get(stateRef)
-        const cart = findCart(state, params.cartId)
-        if (cart === undefined) {
-          return yield* unknownCartError(params.cartId, locale)
-        }
-        if (cart.status === "InUse") {
-          return yield* new Warehouse.CartInUseError({
-            cartCode: cart.code,
-            station: cart.station ?? "Packstation"
-          })
-        }
-        return {
-          cartId: cart.id,
-          cartCode: cart.code,
-          pickCount: cart.pickCount
-        } satisfies Warehouse.PreflightReleaseResult
+        const outcome = yield* Ref.modify(
+          stateRef,
+          (
+            current
+          ): readonly [
+            Effect.Effect<Warehouse.PreflightReleaseResult, ApiError.ApiError | Warehouse.CartInUseError>,
+            WarehouseStoreState
+          ] => {
+            const cart = findCart(current, params.cartId)
+            if (cart === undefined) {
+              return [Effect.fail(unknownCartError(params.cartId, locale)), current]
+            }
+            if (cart.status === "InUse") {
+              return [
+                Effect.fail(
+                  new Warehouse.CartInUseError({
+                    cartCode: cart.code,
+                    station: cart.station ?? "Packstation"
+                  })
+                ),
+                current
+              ]
+            }
+            if (cart.status === "Blocked") {
+              return [Effect.fail(blockedCartError(cart.code, locale)), current]
+            }
+            return [
+              Effect.succeed({
+                cartId: cart.id,
+                cartCode: cart.code,
+                pickCount: cart.pickCount
+              } satisfies Warehouse.PreflightReleaseResult),
+              current
+            ]
+          }
+        )
+        return yield* outcome
       })
 
       const releaseCart = Effect.fn("WarehouseStore.releaseCart")(function* (
@@ -219,33 +284,55 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: "releaseCart" })
         }
-        const state = yield* Ref.get(stateRef)
-        const cart = findCart(state, params.cartId)
-        if (cart === undefined) {
-          return yield* unknownCartError(params.cartId, locale)
-        }
-        if (cart.status === "InUse") {
-          return yield* new Warehouse.CartInUseError({
-            cartCode: cart.code,
-            station: cart.station ?? "Packstation"
-          })
-        }
-        const updated: StoredWarehouseCart = {
-          ...cart,
-          status: "Free",
-          station: null,
-          pickCount: 0,
-          valueCents: 0,
-          warningCount: 0
-        }
-        yield* Ref.update(stateRef, (current) => ({
-          ...current,
-          carts: current.carts.map((entry) => (entry.id === params.cartId ? updated : entry))
-        }))
-        return {
-          cart: toLocalizedCart(updated, locale),
-          clearedPicks: cart.pickCount
-        } satisfies Warehouse.ReleaseCartResult
+        const outcome = yield* Ref.modify(
+          stateRef,
+          (
+            current
+          ): readonly [
+            Effect.Effect<Warehouse.ReleaseCartResult, ApiError.ApiError | Warehouse.CartInUseError>,
+            WarehouseStoreState
+          ] => {
+            const cart = findCart(current, params.cartId)
+            if (cart === undefined) {
+              return [Effect.fail(unknownCartError(params.cartId, locale)), current]
+            }
+            if (cart.status === "InUse") {
+              return [
+                Effect.fail(
+                  new Warehouse.CartInUseError({
+                    cartCode: cart.code,
+                    station: cart.station ?? "Packstation"
+                  })
+                ),
+                current
+              ]
+            }
+            if (cart.status === "Blocked") {
+              return [Effect.fail(blockedCartError(cart.code, locale)), current]
+            }
+            const updated: StoredWarehouseCart = {
+              ...cart,
+              status: "Free",
+              station: null,
+              pickCount: 0,
+              valueCents: 0,
+              warningCount: 0,
+              blockReason: null,
+              blockNote: null
+            }
+            return [
+              Effect.succeed({
+                cart: toLocalizedCart(updated, locale),
+                clearedPicks: cart.pickCount
+              } satisfies Warehouse.ReleaseCartResult),
+              {
+                ...current,
+                carts: replaceCart(current, updated)
+              }
+            ]
+          }
+        )
+        return yield* outcome
       })
 
       const preflightDispatchCart = Effect.fn("WarehouseStore.preflightDispatchCart")(function* (
@@ -272,9 +359,7 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
           })
         }
         if (cart.status === "Blocked") {
-          return yield* new ApiError.ApiError({
-            message: locale === "de" ? `Wagen ${cart.code} ist gesperrt` : `Cart ${cart.code} is blocked`
-          })
+          return yield* blockedCartError(cart.code, locale)
         }
         return {
           cartId: cart.id,
@@ -297,56 +382,83 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
         if (params.simulateExpired) {
           return yield* new Warehouse.SessionExpiredError({ action: `dispatchCart:${params.step}` })
         }
-        const state = yield* Ref.get(stateRef)
-        const cart = findCart(state, params.cartId)
-        if (cart === undefined) {
-          return yield* unknownCartError(params.cartId, locale)
-        }
-        if (params.step === "validate" && cart.warningCount > 0 && params.auditNote.trim().length < 5) {
-          return yield* new ApiError.ApiError({
-            message:
-              locale === "de"
-                ? "Bei vorhandenen Warnungen sind mindestens 5 Zeichen für die Prüfnotiz erforderlich"
-                : "Audit note must be at least 5 characters when warnings are present"
-          })
-        }
-
         const completed = stepOrder.indexOf(params.step) + 1
-        if (params.step !== "erp") {
-          return {
-            step: params.step,
-            completed,
-            total: stepOrder.length,
-            batchId: null
-          } satisfies Warehouse.DispatchStepResult
-        }
-
-        const batchId = yield* Ref.modify(stateRef, (current) => {
-          const id = `BATCH-${String(current.nextBatchNumber).padStart(4, "0")}`
-          const nextCarts = current.carts.map((entry) =>
-            entry.id === params.cartId
-              ? {
-                  ...entry,
-                  status: "Dispatched" as const,
-                  lastBatchId: id,
-                  blockNote: params.auditNote.trim() === "" ? entry.blockNote : params.auditNote.trim()
-                }
-              : entry
-          )
-          return [
-            id,
-            {
-              carts: nextCarts,
-              nextBatchNumber: current.nextBatchNumber + 1
+        const trimmedAuditNote = params.auditNote.trim()
+        const outcome = yield* Ref.modify(
+          stateRef,
+          (
+            current
+          ): readonly [
+            Effect.Effect<Warehouse.DispatchStepResult, ApiError.ApiError | Warehouse.ResourceCheckoutConflictError>,
+            WarehouseStoreState
+          ] => {
+            const cart = findCart(current, params.cartId)
+            if (cart === undefined) {
+              return [Effect.fail(unknownCartError(params.cartId, locale)), current]
             }
-          ]
-        })
-        return {
-          step: params.step,
-          completed,
-          total: stepOrder.length,
-          batchId
-        } satisfies Warehouse.DispatchStepResult
+            if (cart.status === "InUse") {
+              return [
+                Effect.fail(
+                  new Warehouse.ResourceCheckoutConflictError({
+                    reason: "resource-in-use",
+                    resourceType: "cart",
+                    resourceName: cart.code
+                  })
+                ),
+                current
+              ]
+            }
+            if (cart.status === "Blocked") {
+              return [Effect.fail(blockedCartError(cart.code, locale)), current]
+            }
+            if (params.step === "validate" && cart.warningCount > 0 && trimmedAuditNote.length < 5) {
+              return [
+                Effect.fail(
+                  new ApiError.ApiError({
+                    message:
+                      locale === "de"
+                        ? "Bei vorhandenen Warnungen sind mindestens 5 Zeichen für die Prüfnotiz erforderlich"
+                        : "Audit note must be at least 5 characters when warnings are present"
+                  })
+                ),
+                current
+              ]
+            }
+            if (params.step !== "erp") {
+              return [
+                Effect.succeed({
+                  step: params.step,
+                  completed,
+                  total: stepOrder.length,
+                  batchId: null
+                } satisfies Warehouse.DispatchStepResult),
+                current
+              ]
+            }
+            const id = `BATCH-${String(current.nextBatchNumber).padStart(4, "0")}`
+            const updated: StoredWarehouseCart = {
+              ...cart,
+              status: "Dispatched",
+              station: null,
+              blockReason: null,
+              blockNote: trimmedAuditNote === "" ? null : trimmedAuditNote,
+              lastBatchId: id
+            }
+            return [
+              Effect.succeed({
+                step: params.step,
+                completed,
+                total: stepOrder.length,
+                batchId: id
+              } satisfies Warehouse.DispatchStepResult),
+              {
+                carts: replaceCart(current, updated),
+                nextBatchNumber: current.nextBatchNumber + 1
+              }
+            ]
+          }
+        )
+        return yield* outcome
       })
 
       const refreshSession = Effect.succeed({ renewed: true })
