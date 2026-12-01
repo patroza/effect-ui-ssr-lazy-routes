@@ -1,9 +1,12 @@
 import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import { HttpClientError } from "effect/http"
+import { RpcClient } from "effect/rpc"
 import { TestClock } from "effect/testing"
 import * as Design from "../src/design/classes.ts"
+import * as WarehouseStore from "../src/server/services/WarehouseStore.ts"
+import * as WarehouseRpcs from "../src/warehouse/domain/WarehouseRpcs.ts"
 import * as Helpers from "./helpers.ts"
 import * as TestRpc from "./support/rpc.ts"
 
@@ -432,6 +435,120 @@ describe("/warehouse Scanner Command Console", () => {
         expect(reopenedDamage.getAttribute("tabindex")).toBe("-1")
       })
     )
+
+    it.effect(
+      "declining SessionExpiredError restores the underlying block dialog draft and cleanly closes back to 0 dialogs",
+      () =>
+        Effect.gen(function* () {
+          const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+
+          Helpers.click(Helpers.byTestId(container, "sim-session-expired"))
+          yield* Helpers.settleFrames
+
+          Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "block-reason-damage"))
+          yield* Helpers.settleFrames
+          Helpers.type(Helpers.byTestId(container, "block-note-input"), "Bent handle")
+          yield* Helpers.settleFrames
+          Helpers.click(Helpers.byTestId(container, "block-dialog-submit"))
+          yield* roundTrip
+
+          // Only the session-expired prompt is open; block dialog is hidden underneath.
+          expect(Helpers.byTestId(container, "session-expired-popup")).not.toBeNull()
+          expect(container.querySelector('[data-testid="block-dialog-popup"]')).toBeNull()
+          expect(container.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
+
+          // Declining session refresh restores block-dialog-popup with the preserved "Bent handle" draft.
+          Helpers.click(Helpers.byTestId(container, "session-expired-cancel"))
+          yield* Helpers.settleFrames
+          expect(container.querySelector('[data-testid="session-expired-popup"]')).toBeNull()
+          expect(Helpers.byTestId(container, "block-dialog-popup")).not.toBeNull()
+          expect(container.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
+          const noteInput = Helpers.byTestId(container, "block-note-input")
+          expect(noteInput instanceof HTMLInputElement && noteInput.value).toBe("Bent handle")
+
+          // Cancelling the restored block dialog returns cleanly to 0 open dialogs.
+          Helpers.click(Helpers.byTestId(container, "block-dialog-cancel"))
+          yield* Helpers.settleFrames
+          expect(container.querySelector('[data-testid="block-dialog-popup"]')).toBeNull()
+          expect(container.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(0)
+        })
+    )
+
+    it.effect("prevents overlapping modals when another cart action is clicked while block dialog is open", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+
+        Helpers.click(Helpers.byTestId(container, "block-cart-101"))
+        yield* Helpers.settleFrames
+        expect(Helpers.byTestId(container, "block-dialog-popup")).not.toBeNull()
+
+        // Attempt to trigger sibling cart actions while blockDialog is active.
+        Helpers.click(Helpers.byTestId(container, "release-cart-102"))
+        Helpers.click(Helpers.byTestId(container, "dispatch-cart-102"))
+        Helpers.click(Helpers.byTestId(container, "unblock-cart-309"))
+        yield* roundTrip
+
+        expect(Helpers.byTestId(container, "block-dialog-popup")).not.toBeNull()
+        expect(container.querySelector('[data-testid="release-alert-popup"]')).toBeNull()
+        expect(container.querySelector('[data-testid="dispatch-alert-popup"]')).toBeNull()
+        expect(container.querySelector('[data-testid="dispatch-warn-popup"]')).toBeNull()
+        expect(container.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
+
+        const counts = yield* Helpers.portCounts
+        expect(counts.preflightReleaseCart).toBe(0)
+        expect(counts.preflightDispatchCart).toBe(0)
+        expect(counts.unblockCart).toBe(0)
+      })
+    )
+
+    it.effect("surfaces localized blocked error and keeps cart Blocked if blocked server-side mid-dispatch", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+
+        // Preflight dispatch for cart-101 succeeds and opens confirmation dialog.
+        Helpers.click(Helpers.byTestId(container, "dispatch-cart-101"))
+        yield* roundTrip
+        expect(Helpers.byTestId(container, "dispatch-alert-popup")).not.toBeNull()
+
+        // Concurrently block cart-101 on the server before the operator confirms dispatch.
+        const serverBlockFiber = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
+            return yield* client.blockCart({
+              cartId: "cart-101",
+              reason: "damage",
+              note: "Broken caster",
+              simulateExpired: false
+            })
+          }).pipe(Effect.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
+        ).pipe(Effect.forkChild)
+        yield* roundTrip
+        const blockedCart = yield* Fiber.join(serverBlockFiber)
+        expect(blockedCart.status).toBe("Blocked")
+
+        // Confirming dispatch surfaces the localized blocked error banner.
+        Helpers.click(Helpers.byTestId(container, "dispatch-confirm"))
+        yield* roundTrip
+        expect(container.querySelector('[data-testid="dispatch-progress-panel"]')).toBeNull()
+        expect(Helpers.byTestId(container, "warehouse-error-banner").textContent).toContain("Cart CART-101 is blocked")
+
+        // Server state confirms cart-101 remains Blocked with no batch allocated.
+        const serverCartsFiber = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
+            return yield* client.getWarehouseCarts()
+          }).pipe(Effect.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
+        ).pipe(Effect.forkChild)
+        yield* roundTrip
+        const serverCarts = yield* Fiber.join(serverCartsFiber)
+        const cart101 = serverCarts.find((cart) => cart.id === "cart-101")
+        expect(cart101?.status).toBe("Blocked")
+        expect(cart101?.blockReason).toBe("damage")
+        expect(cart101?.lastBatchId).toBeNull()
+      })
+    )
   })
 
   it.effect(
@@ -505,5 +622,208 @@ describe("/warehouse Scanner Command Console", () => {
       expect(cardTokens.has("border-neutral-200")).toBe(false)
       expect(cardTokens.has("dark:border-neutral-800")).toBe(false)
     }
+  })
+
+  describe("WarehouseStore atomic transitions and invariants", () => {
+    it.effect("rejects preflightReleaseCart and releaseCart on Blocked cart-309 in EN and DE without mutation", () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const preflightEn = yield* Effect.flip(
+          store.preflightReleaseCart({ cartId: "cart-309", simulateExpired: false }, "en")
+        )
+        expect(preflightEn._tag).toBe("ApiError")
+        if (preflightEn._tag === "ApiError") {
+          expect(preflightEn.message).toBe("Cart CART-309 is blocked")
+        }
+
+        const preflightDe = yield* Effect.flip(
+          store.preflightReleaseCart({ cartId: "cart-309", simulateExpired: false }, "de")
+        )
+        expect(preflightDe._tag).toBe("ApiError")
+        if (preflightDe._tag === "ApiError") {
+          expect(preflightDe.message).toBe("Wagen CART-309 ist gesperrt")
+        }
+
+        const releaseEn = yield* Effect.flip(store.releaseCart({ cartId: "cart-309", simulateExpired: false }, "en"))
+        expect(releaseEn._tag).toBe("ApiError")
+        if (releaseEn._tag === "ApiError") {
+          expect(releaseEn.message).toBe("Cart CART-309 is blocked")
+        }
+
+        const releaseDe = yield* Effect.flip(store.releaseCart({ cartId: "cart-309", simulateExpired: false }, "de"))
+        expect(releaseDe._tag).toBe("ApiError")
+        if (releaseDe._tag === "ApiError") {
+          expect(releaseDe.message).toBe("Wagen CART-309 ist gesperrt")
+        }
+
+        const carts = yield* store.listCarts("en")
+        const cart309 = carts.find((cart) => cart.id === "cart-309")
+        expect(cart309?.status).toBe("Blocked")
+        expect(cart309?.blockReason).toBe("maintenance")
+        expect(cart309?.blockNote).toBe("Caster inspection")
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+    )
+
+    it.effect("releaseCart on Free cart-101 clears picks, value, warnings, and block metadata", () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const result = yield* store.releaseCart({ cartId: "cart-101", simulateExpired: false }, "en")
+        expect(result.clearedPicks).toBe(6)
+        expect(result.cart.status).toBe("Free")
+        expect(result.cart.station).toBeNull()
+        expect(result.cart.pickCount).toBe(0)
+        expect(result.cart.valueCents).toBe(0)
+        expect(result.cart.warningCount).toBe(0)
+        expect(result.cart.blockReason).toBeNull()
+        expect(result.cart.blockNote).toBeNull()
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+    )
+
+    it.effect("blocks TOCTOU dispatch commit after cart is blocked without consuming nextBatchNumber", () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const preflight = yield* store.preflightDispatchCart(
+          { cartId: "cart-101", simulateConflict: false, simulateExpired: false },
+          "en"
+        )
+        expect(preflight.cartId).toBe("cart-101")
+
+        yield* store.blockCart(
+          { cartId: "cart-101", reason: "damage", note: "Broken caster", simulateExpired: false },
+          "en"
+        )
+
+        const err = yield* Effect.flip(
+          store.dispatchCartStep({ cartId: "cart-101", step: "erp", auditNote: "", simulateExpired: false }, "en")
+        )
+        expect(err._tag).toBe("ApiError")
+        if (err._tag === "ApiError") {
+          expect(err.message).toBe("Cart CART-101 is blocked")
+        }
+
+        const carts = yield* store.listCarts("en")
+        const cart101 = carts.find((cart) => cart.id === "cart-101")
+        expect(cart101?.status).toBe("Blocked")
+        expect(cart101?.blockReason).toBe("damage")
+        expect(cart101?.lastBatchId).toBeNull()
+
+        // nextBatchNumber was not incremented by the failed erp step.
+        const nextDispatch = yield* store.dispatchCartStep(
+          { cartId: "cart-102", step: "erp", auditNote: "Verified cushions", simulateExpired: false },
+          "en"
+        )
+        expect(nextDispatch.batchId).toBe("BATCH-0001")
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+    )
+
+    it.effect("rejects dispatchCartStep('erp') on warning cart-102 with short auditNote without calling validate", () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const errEn = yield* Effect.flip(
+          store.dispatchCartStep({ cartId: "cart-102", step: "erp", auditNote: "ok", simulateExpired: false }, "en")
+        )
+        expect(errEn._tag).toBe("ApiError")
+        if (errEn._tag === "ApiError") {
+          expect(errEn.message).toContain("at least 5 characters")
+        }
+
+        const errDe = yield* Effect.flip(
+          store.dispatchCartStep({ cartId: "cart-102", step: "erp", auditNote: "ok", simulateExpired: false }, "de")
+        )
+        expect(errDe._tag).toBe("ApiError")
+        if (errDe._tag === "ApiError") {
+          expect(errDe.message).toContain("mindestens 5 Zeichen")
+        }
+
+        const carts = yield* store.listCarts("en")
+        const cart102 = carts.find((cart) => cart.id === "cart-102")
+        expect(cart102?.status).toBe("Free")
+        expect(cart102?.lastBatchId).toBeNull()
+
+        const nextDispatch = yield* store.dispatchCartStep(
+          { cartId: "cart-101", step: "erp", auditNote: "", simulateExpired: false },
+          "en"
+        )
+        expect(nextDispatch.batchId).toBe("BATCH-0001")
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+    )
+
+    it.effect("preserves cart status and block metadata invariants under concurrent block/dispatch/release races", () =>
+      Effect.gen(function* () {
+        const assertInvariants = Effect.gen(function* () {
+          const store = yield* WarehouseStore.WarehouseStore
+          const carts = yield* store.listCarts("en")
+          for (const cart of carts) {
+            expect(cart.status === "Blocked").toBe(cart.blockReason !== null)
+            if (cart.status === "Free") {
+              expect(cart.blockReason).toBeNull()
+              expect(cart.blockNote).toBeNull()
+            }
+            if (cart.status === "Dispatched") {
+              expect(cart.blockReason).toBeNull()
+              expect(cart.lastBatchId).not.toBeNull()
+            }
+          }
+        })
+
+        // Ordering 1: blockCart vs dispatchCartStep("erp") and blockCart vs releaseCart
+        yield* Effect.gen(function* () {
+          const store = yield* WarehouseStore.WarehouseStore
+          yield* Effect.all(
+            [
+              Effect.exit(
+                store.blockCart(
+                  { cartId: "cart-101", reason: "damage", note: "Broken caster", simulateExpired: false },
+                  "en"
+                )
+              ),
+              Effect.exit(
+                store.dispatchCartStep({ cartId: "cart-101", step: "erp", auditNote: "", simulateExpired: false }, "en")
+              ),
+              Effect.exit(
+                store.blockCart(
+                  { cartId: "cart-102", reason: "maintenance", note: "Wheel check", simulateExpired: false },
+                  "en"
+                )
+              ),
+              Effect.exit(store.releaseCart({ cartId: "cart-102", simulateExpired: false }, "en"))
+            ],
+            { concurrency: "unbounded" }
+          )
+          yield* assertInvariants
+        }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+
+        // Ordering 2: dispatchCartStep("erp") vs blockCart and releaseCart vs blockCart
+        yield* Effect.gen(function* () {
+          const store = yield* WarehouseStore.WarehouseStore
+          yield* Effect.all(
+            [
+              Effect.exit(
+                store.dispatchCartStep({ cartId: "cart-101", step: "erp", auditNote: "", simulateExpired: false }, "en")
+              ),
+              Effect.exit(
+                store.blockCart(
+                  { cartId: "cart-101", reason: "damage", note: "Broken caster", simulateExpired: false },
+                  "en"
+                )
+              ),
+              Effect.exit(store.releaseCart({ cartId: "cart-102", simulateExpired: false }, "en")),
+              Effect.exit(
+                store.blockCart(
+                  { cartId: "cart-102", reason: "maintenance", note: "Wheel check", simulateExpired: false },
+                  "en"
+                )
+              )
+            ],
+            { concurrency: "unbounded" }
+          )
+          yield* assertInvariants
+        }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+      })
+    )
   })
 })
