@@ -1,3 +1,6 @@
+allowBuilds:
+  protobufjs: false
+
 minimumReleaseAgeExclude:
   - oxfmt@0.81.0
   - "@oxfmt/binding-android-arm-eabi@0.81.0"

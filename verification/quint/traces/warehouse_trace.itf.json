@@ -1,0 +1,2749 @@
+{
+  "#meta": {
+    "format": "ITF",
+    "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+    "source": "verification/quint/warehouse_workflow.qnt",
+    "status": "ok"
+  },
+  "vars": [
+    "carts",
+    "nextBatch",
+    "prevNextBatch",
+    "operators",
+    "nextSpanId",
+    "lastAction",
+    "mbt::actionTaken",
+    "mbt::nondetPicks"
+  ],
+  "states": [
+    {
+      "#meta": { "index": 0 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "6" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "Init",
+        "op": "system",
+        "outcome": "Initialized",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "3" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "2" },
+                "traceId": { "#bigint": "2" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "init",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "None", "value": { "#tup": [] } },
+        "opId": { "tag": "None", "value": { "#tup": [] } },
+        "reason": { "tag": "None", "value": { "#tup": [] } },
+        "simConflict": { "tag": "None", "value": { "#tup": [] } },
+        "simExpired": { "tag": "None", "value": { "#tup": [] } },
+        "validNote": { "tag": "None", "value": { "#tup": [] } }
+      }
+    },
+    {
+      "#meta": { "index": 1 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "6" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-101",
+        "kind": "PreflightRelease",
+        "op": "op2",
+        "outcome": "PreflightOk",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "4" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": {
+                "tag": "ReleaseAlert",
+                "value": {
+                  "cartId": "cart-101",
+                  "originSpanId": { "#bigint": "3" },
+                  "originTraceId": { "#bigint": "3" },
+                  "submitting": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Release" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "3" },
+                "traceId": { "#bigint": "3" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "preflightRelease",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-101" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 2 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "6" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-204",
+        "kind": "OpenBlockDialog",
+        "op": "op1",
+        "outcome": "ClientPrompting",
+        "preStatus": { "tag": "InUse", "value": { "#tup": [] } },
+        "reason": "maintenance",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "4" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-204",
+                  "reason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": {
+                "tag": "ReleaseAlert",
+                "value": {
+                  "cartId": "cart-101",
+                  "originSpanId": { "#bigint": "3" },
+                  "originTraceId": { "#bigint": "3" },
+                  "submitting": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Release" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "3" },
+                "traceId": { "#bigint": "3" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "openBlockDialog",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-204" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonMaintenance", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 3 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-101",
+        "kind": "ReleaseCart",
+        "op": "op2",
+        "outcome": "CommittedRelease",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "5" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-204",
+                  "reason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowSucceeded", "value": "Release" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "3" },
+                "parentTraceId": { "#bigint": "3" },
+                "spanId": { "#bigint": "4" },
+                "traceId": { "#bigint": "3" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "confirmRelease",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-101" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 4 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "PreflightDispatch",
+        "op": "op2",
+        "outcome": "SessionExpired",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": true,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "6" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-204",
+                  "reason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "5" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "5" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "5" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "preflightDispatch",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 5 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-204",
+        "kind": "UpdateBlockDialog",
+        "op": "op1",
+        "outcome": "ClientPrompting",
+        "preStatus": { "tag": "InUse", "value": { "#tup": [] } },
+        "reason": "damage",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": true
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "6" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-204",
+                  "reason": { "tag": "ReasonDamage", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": true
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "5" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "5" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "5" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "updateBlockDialogNote",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-101" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonDamage", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 6 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "HistoryRestore",
+        "op": "op2",
+        "outcome": "Restored",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "6" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-204",
+                  "reason": { "tag": "ReasonDamage", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": true
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "5" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "5" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "5" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "historyRestore",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-204" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonDamage", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 7 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "CloseDialog",
+        "op": "op1",
+        "outcome": "ClientClosed",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "6" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "5" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "5" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "5" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "closeDialog",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-101" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonOther", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 8 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "ReplayPreflightDispatch",
+        "op": "op2",
+        "outcome": "ApiError",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "8" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Dispatch", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "6" },
+                "parentTraceId": { "#bigint": "5" },
+                "spanId": { "#bigint": "7" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "confirmSessionRefresh",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-102" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 9 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "HistoryRestore",
+        "op": "op1",
+        "outcome": "Restored",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "8" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Dispatch", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "6" },
+                "parentTraceId": { "#bigint": "5" },
+                "spanId": { "#bigint": "7" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "historyRestore",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 10 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "HistoryRestore",
+        "op": "op2",
+        "outcome": "Restored",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "8" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Dispatch", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "6" },
+                "parentTraceId": { "#bigint": "5" },
+                "spanId": { "#bigint": "7" },
+                "traceId": { "#bigint": "5" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "historyRestore",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-102" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 11 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "StartUnblock",
+        "op": "op2",
+        "outcome": "ClientPending",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "9" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowRunning",
+                "value": {
+                  "actionKind": "Unblock",
+                  "attempt": { "#bigint": "2" },
+                  "cartId": "cart-309",
+                  "step": { "#bigint": "0" }
+                }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "8" },
+                "traceId": { "#bigint": "8" }
+              },
+              "optimisticUnblockCartId": "cart-309",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "startUnblock",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonMaintenance", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 12 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "UnblockCart",
+        "op": "op2",
+        "outcome": "ConflictError",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": true,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "9" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Unblock", "attempt": { "#bigint": "2" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "8" },
+                "traceId": { "#bigint": "8" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "settleUnblock",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-204" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonMaintenance", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 13 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "PreflightRelease",
+        "op": "op2",
+        "outcome": "SessionExpired",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": true,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "10" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "1" },
+                "traceId": { "#bigint": "1" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "9" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "9" },
+                  "pendingKind": "RetryPreflightRelease",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "9" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "preflightRelease",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonOther", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 14 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-101",
+        "kind": "PreflightDispatch",
+        "op": "op1",
+        "outcome": "SessionExpired",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": true,
+        "simulateExpired": true,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "11" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "10" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-101",
+                  "parentSpanId": { "#bigint": "10" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": true,
+                  "traceId": { "#bigint": "10" },
+                  "validNote": false
+                }
+              }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "9" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "9" },
+                  "pendingKind": "RetryPreflightRelease",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "9" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "preflightDispatch",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-101" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonMaintenance", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 15 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "HistoryRestore",
+        "op": "op2",
+        "outcome": "Restored",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "11" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "10" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-101",
+                  "parentSpanId": { "#bigint": "10" },
+                  "pendingKind": "RetryPreflightDispatch",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": true,
+                  "traceId": { "#bigint": "10" },
+                  "validNote": false
+                }
+              }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "9" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "9" },
+                  "pendingKind": "RetryPreflightRelease",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "9" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "historyRestore",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonDamage", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 16 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-101",
+        "kind": "ReplayPreflightDispatch",
+        "op": "op1",
+        "outcome": "ConflictError",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": true,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "13" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Dispatch", "attempt": { "#bigint": "1" }, "cartId": "cart-101" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "11" },
+                "parentTraceId": { "#bigint": "10" },
+                "spanId": { "#bigint": "12" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": true,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "9" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": {
+                "tag": "SessionActive",
+                "value": {
+                  "cartId": "cart-309",
+                  "parentSpanId": { "#bigint": "9" },
+                  "pendingKind": "RetryPreflightRelease",
+                  "reason": { "tag": "NoReason", "value": { "#tup": [] } },
+                  "refreshing": false,
+                  "simulateConflict": false,
+                  "traceId": { "#bigint": "9" },
+                  "validNote": false
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "confirmSessionRefresh",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-102" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 17 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "ReplayPreflightRelease",
+        "op": "op2",
+        "outcome": "ApiError",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "15" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Dispatch", "attempt": { "#bigint": "1" }, "cartId": "cart-101" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "11" },
+                "parentTraceId": { "#bigint": "10" },
+                "spanId": { "#bigint": "12" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Release", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "13" },
+                "parentTraceId": { "#bigint": "9" },
+                "spanId": { "#bigint": "14" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "confirmSessionRefresh",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-204" },
+        "opId": { "tag": "Some", "value": "op2" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonOther", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 18 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-102",
+        "kind": "OpenBlockDialog",
+        "op": "op1",
+        "outcome": "ClientPrompting",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "damage",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "15" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": {
+                "tag": "BlockDialog",
+                "value": {
+                  "cartId": "cart-102",
+                  "reason": { "tag": "ReasonDamage", "value": { "#tup": [] } },
+                  "submitting": false,
+                  "validNote": false
+                }
+              },
+              "flow": { "tag": "FlowPrompting", "value": "Block" },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "11" },
+                "parentTraceId": { "#bigint": "10" },
+                "spanId": { "#bigint": "12" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Release", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "13" },
+                "parentTraceId": { "#bigint": "9" },
+                "spanId": { "#bigint": "14" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "openBlockDialog",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-102" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonDamage", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": true },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    },
+    {
+      "#meta": { "index": 19 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "",
+        "kind": "CloseDialog",
+        "op": "op1",
+        "outcome": "ClientClosed",
+        "preStatus": { "tag": "Free", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "15" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": { "tag": "FlowIdle", "value": { "#tup": [] } },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "11" },
+                "parentTraceId": { "#bigint": "10" },
+                "spanId": { "#bigint": "12" },
+                "traceId": { "#bigint": "10" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Release", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "13" },
+                "parentTraceId": { "#bigint": "9" },
+                "spanId": { "#bigint": "14" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "closeDialog",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-204" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonOther", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": false },
+        "validNote": { "tag": "Some", "value": true }
+      }
+    },
+    {
+      "#meta": { "index": 20 },
+      "carts": {
+        "#map": [
+          [
+            "cart-101",
+            {
+              "id": "cart-101",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-102",
+            {
+              "id": "cart-102",
+              "status": { "tag": "Free", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "4" },
+              "warningCount": { "#bigint": "2" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-204",
+            {
+              "id": "cart-204",
+              "status": { "tag": "InUse", "value": { "#tup": [] } },
+              "station": { "tag": "StationPackB", "value": { "#tup": [] } },
+              "blockReason": { "tag": "NoReason", "value": { "#tup": [] } },
+              "hasNote": false,
+              "pickCount": { "#bigint": "8" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ],
+          [
+            "cart-309",
+            {
+              "id": "cart-309",
+              "status": { "tag": "Blocked", "value": { "#tup": [] } },
+              "station": { "tag": "NoStation", "value": { "#tup": [] } },
+              "blockReason": { "tag": "ReasonMaintenance", "value": { "#tup": [] } },
+              "hasNote": true,
+              "pickCount": { "#bigint": "0" },
+              "warningCount": { "#bigint": "0" },
+              "lastBatch": { "#bigint": "0" }
+            }
+          ]
+        ]
+      },
+      "lastAction": {
+        "cartId": "cart-309",
+        "kind": "StartUnblock",
+        "op": "op1",
+        "outcome": "ClientPending",
+        "preStatus": { "tag": "Blocked", "value": { "#tup": [] } },
+        "reason": "none",
+        "simulateConflict": false,
+        "simulateExpired": false,
+        "stepKey": "",
+        "validNote": false
+      },
+      "nextBatch": { "#bigint": "1" },
+      "nextSpanId": { "#bigint": "16" },
+      "operators": {
+        "#map": [
+          [
+            "op1",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowRunning",
+                "value": {
+                  "actionKind": "Unblock",
+                  "attempt": { "#bigint": "1" },
+                  "cartId": "cart-309",
+                  "step": { "#bigint": "0" }
+                }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "0" },
+                "parentTraceId": { "#bigint": "0" },
+                "spanId": { "#bigint": "15" },
+                "traceId": { "#bigint": "15" }
+              },
+              "optimisticUnblockCartId": "cart-309",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ],
+          [
+            "op2",
+            {
+              "dialog": { "tag": "NoDialog", "value": { "#tup": [] } },
+              "flow": {
+                "tag": "FlowFailed",
+                "value": { "actionKind": "Release", "attempt": { "#bigint": "1" }, "cartId": "cart-309" }
+              },
+              "justRestored": false,
+              "lastSpan": {
+                "parentSpanId": { "#bigint": "13" },
+                "parentTraceId": { "#bigint": "9" },
+                "spanId": { "#bigint": "14" },
+                "traceId": { "#bigint": "9" }
+              },
+              "optimisticUnblockCartId": "",
+              "sessionPrompt": { "tag": "NoSession", "value": { "#tup": [] } }
+            }
+          ]
+        ]
+      },
+      "prevNextBatch": { "#bigint": "1" },
+      "mbt::actionTaken": "startUnblock",
+      "mbt::nondetPicks": {
+        "cid": { "tag": "Some", "value": "cart-309" },
+        "opId": { "tag": "Some", "value": "op1" },
+        "reason": { "tag": "Some", "value": { "tag": "ReasonInventory", "value": { "#tup": [] } } },
+        "simConflict": { "tag": "Some", "value": false },
+        "simExpired": { "tag": "Some", "value": true },
+        "validNote": { "tag": "Some", "value": false }
+      }
+    }
+  ]
+}

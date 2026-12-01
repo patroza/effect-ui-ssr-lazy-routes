@@ -1,9 +1,12 @@
 import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, Layer } from "effect"
 import { HttpClientError } from "effect/http"
+import { RpcClient } from "effect/rpc"
 import { TestClock } from "effect/testing"
 import * as Design from "../src/design/classes.ts"
+import * as WarehouseStore from "../src/server/services/WarehouseStore.ts"
+import * as WarehouseRpcs from "../src/warehouse/domain/WarehouseRpcs.ts"
 import * as Helpers from "./helpers.ts"
 import * as TestRpc from "./support/rpc.ts"
 
@@ -432,7 +435,176 @@ describe("/warehouse Scanner Command Console", () => {
         expect(reopenedDamage.getAttribute("tabindex")).toBe("-1")
       })
     )
+
+    it.effect("rejects mid-stream DispatchCartBatch when a concurrent operator blocks the cart between steps", () =>
+      Effect.gen(function* () {
+        const { container } = yield* Helpers.hydrateFromServer("/warehouse")
+
+        Helpers.click(Helpers.byTestId(container, "dispatch-cart-101"))
+        yield* roundTrip
+        expect(Helpers.byTestId(container, "dispatch-alert-popup")).not.toBeNull()
+
+        Helpers.click(Helpers.byTestId(container, "dispatch-confirm"))
+        yield* roundTrip
+        expect(Helpers.byTestId(container, "dispatch-progress-panel").textContent).toContain("1/4")
+
+        // Concurrent operator blocks cart-101 while step 2 ("reserve") is waiting on its 120 ms timer.
+        const concurrentBlockFiber = yield* Effect.forkChild(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const client = yield* RpcClient.make(WarehouseRpcs.WarehouseRpcs)
+              return yield* client.blockCart({
+                cartId: "cart-101",
+                reason: "damage",
+                note: "Wheel jammed by forklift",
+                simulateExpired: false
+              })
+            }).pipe(Effect.provide(RpcClient.layerProtocolHttp({ url: "/rpc/warehouse" })))
+          )
+        )
+        yield* roundTrip
+        const blocked = yield* Fiber.await(concurrentBlockFiber)
+        expect(blocked._tag).toBe("Success")
+
+        // Advance remaining 120ms + 5ms dispatch step + invalidation refetch: must fail cleanly as Blocked.
+        yield* advanceStreamStep
+        yield* roundTrip
+        expect(container.querySelector('[data-testid="dispatch-progress-panel"]')).toBeNull()
+        expect(Helpers.byTestId(container, "warehouse-error-banner").textContent).toContain("Cart CART-101 is blocked")
+        expect(Helpers.byTestId(container, "cart-status-cart-101").textContent).toBe("Blocked")
+      })
+    )
   })
+
+  it.effect("enforces atomic Ref.modify guards against concurrent block, InUse, and release TOCTOU races", () =>
+    Effect.gen(function* () {
+      const store = yield* WarehouseStore.WarehouseStore
+
+      const assertCartInvariants = Effect.gen(function* () {
+        const carts = yield* store.listCarts("en")
+        for (const cart of carts) {
+          if (cart.status !== "Blocked") expect(cart.blockReason).toBeNull()
+          if (cart.status !== "InUse") expect(cart.station).toBeNull()
+        }
+        return carts
+      })
+
+      // Operator A preflights cart-101 and completes step 1 ("validate").
+      const preflight = yield* store.preflightDispatchCart({
+        cartId: "cart-101",
+        simulateConflict: false,
+        simulateExpired: false
+      })
+      expect(preflight.cartCode).toBe("CART-101")
+      const step1 = yield* store.dispatchCartStep({
+        cartId: "cart-101",
+        step: "validate",
+        auditNote: "",
+        simulateExpired: false
+      })
+      expect(step1).toEqual({ step: "validate", completed: 1, total: 4, batchId: null })
+
+      // Operator B concurrently blocks cart-101 with a damage reason.
+      const blockedCart = yield* store.blockCart({
+        cartId: "cart-101",
+        reason: "damage",
+        note: "Wheel jammed",
+        simulateExpired: false
+      })
+      expect(blockedCart.status).toBe("Blocked")
+      expect(blockedCart.blockReason).toBe("damage")
+      expect(blockedCart.blockNote).toBe("Wheel jammed")
+      expect(blockedCart.station).toBeNull()
+
+      // Operator A's subsequent dispatch steps ("reserve" & "erp") must reject without allocating a batch.
+      const reserveErr = yield* Effect.flip(
+        store.dispatchCartStep({
+          cartId: "cart-101",
+          step: "reserve",
+          auditNote: "",
+          simulateExpired: false
+        })
+      )
+      expect(reserveErr._tag).toBe("ApiError")
+      if (reserveErr._tag === "ApiError") {
+        expect(reserveErr.message).toBe("Cart CART-101 is blocked")
+      }
+
+      const erpErrDe = yield* Effect.flip(
+        store.dispatchCartStep(
+          {
+            cartId: "cart-101",
+            step: "erp",
+            auditNote: "",
+            simulateExpired: false
+          },
+          "de"
+        )
+      )
+      expect(erpErrDe._tag).toBe("ApiError")
+      if (erpErrDe._tag === "ApiError") {
+        expect(erpErrDe.message).toBe("Wagen CART-101 ist gesperrt")
+      }
+
+      // Blocked cart-101 cannot pass preflightReleaseCart or releaseCart either.
+      const preflightReleaseErr = yield* Effect.flip(
+        store.preflightReleaseCart({ cartId: "cart-101", simulateExpired: false })
+      )
+      expect(preflightReleaseErr._tag).toBe("ApiError")
+
+      const releaseBlockedErr = yield* Effect.flip(store.releaseCart({ cartId: "cart-101", simulateExpired: false }))
+      expect(releaseBlockedErr._tag).toBe("ApiError")
+
+      // InUse cart-204 cannot be unblocked or dispatched.
+      const unblockInUseErr = yield* Effect.flip(
+        store.unblockCart({ cartId: "cart-204", simulateConflict: false, simulateExpired: false })
+      )
+      expect(unblockInUseErr._tag).toBe("ResourceCheckoutConflictError")
+
+      const dispatchInUseErr = yield* Effect.flip(
+        store.dispatchCartStep({ cartId: "cart-204", step: "erp", auditNote: "", simulateExpired: false })
+      )
+      expect(dispatchInUseErr._tag).toBe("ResourceCheckoutConflictError")
+
+      // Zero batch numbers were consumed by rejected dispatches; cart-101 stays Blocked.
+      expect(yield* store.getNextBatchNumber).toBe(1)
+      const midCarts = yield* assertCartInvariants
+      const cart101 = midCarts.find((entry) => entry.id === "cart-101")
+      expect(cart101?.status).toBe("Blocked")
+      expect(cart101?.blockReason).toBe("damage")
+      expect(cart101?.blockNote).toBe("Wheel jammed")
+      expect(cart101?.lastBatchId).toBeNull()
+
+      // Releasing cart-309 is only allowed after unblocking it, and clearing it preserves invariants.
+      yield* store.unblockCart({ cartId: "cart-309", simulateConflict: false, simulateExpired: false })
+      const released = yield* store.releaseCart({ cartId: "cart-309", simulateExpired: false })
+      expect(released.cart.status).toBe("Free")
+      expect(released.cart.blockReason).toBeNull()
+      expect(released.cart.station).toBeNull()
+
+      // Full valid dispatch on cart-102 allocates BATCH-0001 and increments nextBatchNumber to 2.
+      for (const step of ["validate", "reserve", "print", "erp"] as const) {
+        const res = yield* store.dispatchCartStep({
+          cartId: "cart-102",
+          step,
+          auditNote: "Verified cushions",
+          simulateExpired: false
+        })
+        if (step === "erp") {
+          expect(res.batchId).toBe("BATCH-0001")
+        } else {
+          expect(res.batchId).toBeNull()
+        }
+      }
+      expect(yield* store.getNextBatchNumber).toBe(2)
+      const finalCarts = yield* assertCartInvariants
+      const cart102 = finalCarts.find((entry) => entry.id === "cart-102")
+      expect(cart102?.status).toBe("Dispatched")
+      expect(cart102?.lastBatchId).toBe("BATCH-0001")
+      expect(cart102?.blockReason).toBeNull()
+      expect(cart102?.station).toBeNull()
+    }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+  )
 
   it.effect(
     "maps Warehouse RPC transport failures to closed-reason WarehouseTransportError without leaking raw messages",

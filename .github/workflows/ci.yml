@@ -41,6 +41,9 @@ jobs:
       - name: Check
         run: pnpm check
 
+      - name: Verify Quint specs and ITF traces
+        run: pnpm verify:quint
+
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@v6.1.0
