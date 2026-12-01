@@ -1,0 +1,46 @@
+import EffectUiVerify.CommandFlow
+import EffectUiVerify.QueryResult
+import EffectUiVerify.SchemaFormPaths
+import EffectUiVerify.WarehouseSafety
+
+#print axioms EffectUiVerify.CommandFlow.restore_not_running
+#print axioms EffectUiVerify.CommandFlow.restore_idempotent
+#print axioms EffectUiVerify.CommandFlow.restore_prompting_iff
+#print axioms EffectUiVerify.CommandFlow.step_preserves_attemptPos
+#print axioms EffectUiVerify.CommandFlow.reachable_attempt_pos
+#print axioms EffectUiVerify.CommandFlow.reachable_running_attempt_pos
+#print axioms EffectUiVerify.CommandFlow.reachable_failed_attempt_pos
+#print axioms EffectUiVerify.CommandFlow.start_from_failed_increments_attempt
+#print axioms EffectUiVerify.CommandFlow.failed_preserves_prompt_draft
+
+#print axioms EffectUiVerify.QueryResult.read_disjoint_complete
+#print axioms EffectUiVerify.QueryResult.isReady_iff
+#print axioms EffectUiVerify.QueryResult.refresh_failure_preserves_data
+#print axioms EffectUiVerify.QueryResult.http503_iff_failure
+#print axioms EffectUiVerify.QueryResult.ssrStatus_range
+
+#print axioms EffectUiVerify.SchemaFormPaths.splitIndexedSuffix_append
+#print axioms EffectUiVerify.SchemaFormPaths.eq_append_of_splitIndexedSuffix
+#print axioms EffectUiVerify.SchemaFormPaths.moveIndex_self
+#print axioms EffectUiVerify.SchemaFormPaths.moveIndex_inv
+#print axioms EffectUiVerify.SchemaFormPaths.reindexAfterMove_self
+#print axioms EffectUiVerify.SchemaFormPaths.reindexAfterMove_inv
+#print axioms EffectUiVerify.SchemaFormPaths.reindexAfterRemove_lt
+#print axioms EffectUiVerify.SchemaFormPaths.reindexAfterRemove_eq
+#print axioms EffectUiVerify.SchemaFormPaths.reindexAfterRemove_gt
+#print axioms EffectUiVerify.SchemaFormPaths.hasSegmentPrefix_iff_append
+#print axioms EffectUiVerify.SchemaFormPaths.hasSegmentPrefix_split
+#print axioms EffectUiVerify.SchemaFormPaths.dropServerErrorsUnder_spec
+#print axioms EffectUiVerify.SchemaFormPaths.dropServerErrorsUnder_sibling_preserved
+
+#print axioms EffectUiVerify.WarehouseSafety.seedCarts_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.unblockCart_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.blockCart_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.releaseCart_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.dispatchCartStep_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.replaceCart_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.storeCommand_preserves_wellFormed
+#print axioms EffectUiVerify.WarehouseSafety.releaseCart_rejects_inUse_or_blocked
+#print axioms EffectUiVerify.WarehouseSafety.dispatchCartStep_rejects_inUse_or_blocked
+#print axioms EffectUiVerify.WarehouseSafety.unguarded_dispatch_violates_invariant
+#print axioms EffectUiVerify.WarehouseSafety.guarded_dispatch_blocks_toctou

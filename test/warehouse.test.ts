@@ -1,11 +1,24 @@
 import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Exit, Layer } from "effect"
 import { HttpClientError } from "effect/http"
 import { TestClock } from "effect/testing"
 import * as Design from "../src/design/classes.ts"
+import * as WarehouseStore from "../src/server/services/WarehouseStore.ts"
+import type * as Warehouse from "../src/warehouse/domain/Warehouse.ts"
 import * as Helpers from "./helpers.ts"
 import * as TestRpc from "./support/rpc.ts"
+
+const assertCartInvariants = (carts: ReadonlyArray<Warehouse.WarehouseCart>): void => {
+  for (const cart of carts) {
+    if (cart.status !== "Blocked") {
+      expect(cart.blockReason).toBeNull()
+    }
+    if (cart.status !== "InUse") {
+      expect(cart.station).toBeNull()
+    }
+  }
+}
 
 const roundTrip = Effect.gen(function* () {
   yield* Helpers.settleFrames
@@ -506,4 +519,173 @@ describe("/warehouse Scanner Command Console", () => {
       expect(cardTokens.has("dark:border-neutral-800")).toBe(false)
     }
   })
+
+  it.effect(
+    "enforces atomic multi-operator state checks across dispatchCartStep, releaseCart, preflightReleaseCart, and unblockCart",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+        assertCartInvariants(yield* store.listCarts("en"))
+
+        // Operator A preflights cart-101 and completes step 1 ("validate").
+        const preflightDispatch = yield* store.preflightDispatchCart({
+          cartId: "cart-101",
+          simulateConflict: false,
+          simulateExpired: false
+        })
+        expect(preflightDispatch.cartCode).toBe("CART-101")
+        const step1 = yield* store.dispatchCartStep({
+          cartId: "cart-101",
+          step: "validate",
+          auditNote: "",
+          simulateExpired: false
+        })
+        expect(step1).toEqual({ step: "validate", completed: 1, total: 4, batchId: null })
+
+        // Concurrent Operator B blocks cart-101 before Operator A reaches "erp".
+        const blocked = yield* store.blockCart({
+          cartId: "cart-101",
+          reason: "damage",
+          note: "Forklift dent",
+          simulateExpired: false
+        })
+        expect(blocked.status).toBe("Blocked")
+        expect(blocked.blockReason).toBe("damage")
+        expect(blocked.station).toBeNull()
+
+        // Operator A's mid-stream steps (reserve and erp) must reject with blocked ApiError and consume 0 batch numbers.
+        const reserveBlockedExit = yield* Effect.exit(
+          store.dispatchCartStep({
+            cartId: "cart-101",
+            step: "reserve",
+            auditNote: "",
+            simulateExpired: false
+          })
+        )
+        expect(Exit.isFailure(reserveBlockedExit)).toBe(true)
+        if (Exit.isFailure(reserveBlockedExit)) {
+          const reason = reserveBlockedExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ApiError")
+            expect(reason.error.message).toBe("Cart CART-101 is blocked")
+          }
+        }
+
+        const erpBlockedExit = yield* Effect.exit(
+          store.dispatchCartStep(
+            {
+              cartId: "cart-101",
+              step: "erp",
+              auditNote: "Should not commit",
+              simulateExpired: false
+            },
+            "de"
+          )
+        )
+        expect(Exit.isFailure(erpBlockedExit)).toBe(true)
+        if (Exit.isFailure(erpBlockedExit)) {
+          const reason = erpBlockedExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ApiError")
+            expect(reason.error.message).toBe("Wagen CART-101 ist gesperrt")
+          }
+        }
+
+        // cart-101 remains Blocked with original blockReason/blockNote and no lastBatchId.
+        const cartsAfterRejectedDispatch = yield* store.listCarts("en")
+        assertCartInvariants(cartsAfterRejectedDispatch)
+        const cart101AfterReject = cartsAfterRejectedDispatch.find((c) => c.id === "cart-101")
+        expect(cart101AfterReject?.status).toBe("Blocked")
+        expect(cart101AfterReject?.blockReason).toBe("damage")
+        expect(cart101AfterReject?.blockNote).toBe("Forklift dent")
+        expect(cart101AfterReject?.lastBatchId).toBeNull()
+
+        // preflightReleaseCart and releaseCart reject Blocked carts (including TOCTOU after preflight).
+        const preflightBlockedReleaseExit = yield* Effect.exit(
+          store.preflightReleaseCart({ cartId: "cart-309", simulateExpired: false }, "en")
+        )
+        expect(Exit.isFailure(preflightBlockedReleaseExit)).toBe(true)
+        if (Exit.isFailure(preflightBlockedReleaseExit)) {
+          const reason = preflightBlockedReleaseExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ApiError")
+            expect(reason.error.message).toBe("Cart CART-309 is blocked")
+          }
+        }
+
+        const preflightRelease102 = yield* store.preflightReleaseCart({
+          cartId: "cart-102",
+          simulateExpired: false
+        })
+        expect(preflightRelease102.cartCode).toBe("CART-102")
+        yield* store.blockCart({
+          cartId: "cart-102",
+          reason: "inventory",
+          note: "Cycle count",
+          simulateExpired: false
+        })
+        const releaseBlockedExit = yield* Effect.exit(
+          store.releaseCart({ cartId: "cart-102", simulateExpired: false }, "de")
+        )
+        expect(Exit.isFailure(releaseBlockedExit)).toBe(true)
+        if (Exit.isFailure(releaseBlockedExit)) {
+          const reason = releaseBlockedExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ApiError")
+            expect(reason.error.message).toBe("Wagen CART-102 ist gesperrt")
+          }
+        }
+
+        // InUse cart-204 rejects unblockCart and dispatchCartStep with ResourceCheckoutConflictError.
+        const unblockInUseExit = yield* Effect.exit(
+          store.unblockCart({ cartId: "cart-204", simulateConflict: false, simulateExpired: false })
+        )
+        expect(Exit.isFailure(unblockInUseExit)).toBe(true)
+        if (Exit.isFailure(unblockInUseExit)) {
+          const reason = unblockInUseExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ResourceCheckoutConflictError")
+          }
+        }
+
+        const dispatchInUseExit = yield* Effect.exit(
+          store.dispatchCartStep({ cartId: "cart-204", step: "erp", auditNote: "", simulateExpired: false })
+        )
+        expect(Exit.isFailure(dispatchInUseExit)).toBe(true)
+        if (Exit.isFailure(dispatchInUseExit)) {
+          const reason = dispatchInUseExit.cause.reasons[0]
+          expect(reason?._tag).toBe("Fail")
+          if (reason?._tag === "Fail") {
+            expect(reason.error._tag).toBe("ResourceCheckoutConflictError")
+          }
+        }
+
+        // Unblocking cart-101 and completing dispatch still receives BATCH-0001 (0 batch numbers wasted).
+        yield* store.unblockCart({ cartId: "cart-101", simulateConflict: false, simulateExpired: false })
+        const erpResult = yield* store.dispatchCartStep({
+          cartId: "cart-101",
+          step: "erp",
+          auditNote: "Supervisor cleared",
+          simulateExpired: false
+        })
+        expect(erpResult).toEqual({
+          step: "erp",
+          completed: 4,
+          total: 4,
+          batchId: "BATCH-0001"
+        })
+        const finalCarts = yield* store.listCarts("en")
+        assertCartInvariants(finalCarts)
+        const dispatched101 = finalCarts.find((c) => c.id === "cart-101")
+        expect(dispatched101?.status).toBe("Dispatched")
+        expect(dispatched101?.blockReason).toBeNull()
+        expect(dispatched101?.station).toBeNull()
+        expect(dispatched101?.lastBatchId).toBe("BATCH-0001")
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+  )
 })

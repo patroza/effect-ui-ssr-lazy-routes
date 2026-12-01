@@ -29,6 +29,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Set up Lean 4
+        uses: leanprover/lean-action@v1.7.1
+        with:
+          lake-package-directory: verification/lean
+          use-mathlib-cache: "false"
+
+      - name: Verify Lean 4 proofs
+        run: pnpm verify:lean
+
       - name: Restore Vite Task cache
         id: vite-task-cache
         uses: actions/cache/restore@v6.1.0

@@ -1,0 +1,1414 @@
+{
+  "leanToolchain": "leanprover/lean4:v4.36.0",
+  "commandFlow": [
+    {
+      "name": "prompt-edit-start-progress-succeed",
+      "preservePromptOnRestore": false,
+      "steps": [
+        {
+          "action": {
+            "op": "openPrompt",
+            "intent": "Dispatch:cart-101",
+            "draft": ""
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Dispatch:cart-101",
+            "draft": ""
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "updateDraft",
+            "draft": "Checked fragile box"
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Dispatch:cart-101",
+            "draft": "Checked fragile box"
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "startFromPrompt",
+            "progress": "validate:0/4"
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Dispatch:cart-101",
+            "attempt": 1,
+            "progress": "validate:0/4"
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "progressed",
+            "progress": "reserve:2/4"
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Dispatch:cart-101",
+            "attempt": 1,
+            "progress": "reserve:2/4"
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "succeeded",
+            "intent": "Dispatch:cart-101",
+            "result": "BATCH-0001"
+          },
+          "expected": {
+            "_tag": "Succeeded",
+            "intent": "Dispatch:cart-101",
+            "result": "BATCH-0001"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        }
+      ]
+    },
+    {
+      "name": "prompt-fail-preserves-draft-retry-restore",
+      "preservePromptOnRestore": false,
+      "steps": [
+        {
+          "action": {
+            "op": "openPrompt",
+            "intent": "Dispatch:cart-102",
+            "draft": "Keep this draft"
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Dispatch:cart-102",
+            "draft": "Keep this draft"
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "failed",
+            "intent": "Dispatch:cart-102",
+            "error": "CONFLICT",
+            "draft": null
+          },
+          "expected": {
+            "_tag": "Failed",
+            "intent": "Dispatch:cart-102",
+            "draft": "Keep this draft",
+            "error": "CONFLICT",
+            "attempt": 1
+          },
+          "isRunning": false,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "start",
+            "intent": "Dispatch:cart-102",
+            "progress": null
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Dispatch:cart-102",
+            "attempt": 2,
+            "progress": null
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "failed",
+            "intent": "Dispatch:cart-102",
+            "error": "TIMEOUT",
+            "draft": "Updated note"
+          },
+          "expected": {
+            "_tag": "Failed",
+            "intent": "Dispatch:cart-102",
+            "draft": "Updated note",
+            "error": "TIMEOUT",
+            "attempt": 2
+          },
+          "isRunning": false,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "restore"
+          },
+          "expected": {
+            "_tag": "Failed",
+            "intent": "Dispatch:cart-102",
+            "draft": "Updated note",
+            "error": "TIMEOUT",
+            "attempt": 2
+          },
+          "isRunning": false,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "dismiss"
+          },
+          "expected": {
+            "_tag": "Idle"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        }
+      ]
+    },
+    {
+      "name": "preserve-prompt-on-restore",
+      "preservePromptOnRestore": true,
+      "steps": [
+        {
+          "action": {
+            "op": "openPrompt",
+            "intent": "Block:cart-101",
+            "draft": "Handle bent"
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Block:cart-101",
+            "draft": "Handle bent"
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "restore"
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Block:cart-101",
+            "draft": "Handle bent"
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "cancelPrompt"
+          },
+          "expected": {
+            "_tag": "Idle"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        }
+      ]
+    },
+    {
+      "name": "running-restore-resets-even-when-preserving-prompt",
+      "preservePromptOnRestore": true,
+      "steps": [
+        {
+          "action": {
+            "op": "openPrompt",
+            "intent": "Release:cart-101",
+            "draft": "draft"
+          },
+          "expected": {
+            "_tag": "Prompting",
+            "intent": "Release:cart-101",
+            "draft": "draft"
+          },
+          "isRunning": false,
+          "isPrompting": true
+        },
+        {
+          "action": {
+            "op": "startFromPrompt",
+            "progress": "step-1"
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Release:cart-101",
+            "attempt": 1,
+            "progress": "step-1"
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "restore"
+          },
+          "expected": {
+            "_tag": "Idle"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        }
+      ]
+    },
+    {
+      "name": "cancel-running-and-guards",
+      "preservePromptOnRestore": false,
+      "steps": [
+        {
+          "action": {
+            "op": "start",
+            "intent": "Unblock:cart-309",
+            "progress": null
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Unblock:cart-309",
+            "attempt": 1,
+            "progress": null
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "cancelRunning"
+          },
+          "expected": {
+            "_tag": "Idle"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "start",
+            "intent": "Unblock:cart-309",
+            "progress": "init"
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Unblock:cart-309",
+            "attempt": 1,
+            "progress": "init"
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "progressed",
+            "progress": "done"
+          },
+          "expected": {
+            "_tag": "Running",
+            "intent": "Unblock:cart-309",
+            "attempt": 1,
+            "progress": "done"
+          },
+          "isRunning": true,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "succeeded",
+            "intent": "Unblock:cart-309",
+            "result": "OK"
+          },
+          "expected": {
+            "_tag": "Succeeded",
+            "intent": "Unblock:cart-309",
+            "result": "OK"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        },
+        {
+          "action": {
+            "op": "restore"
+          },
+          "expected": {
+            "_tag": "Succeeded",
+            "intent": "Unblock:cart-309",
+            "result": "OK"
+          },
+          "isRunning": false,
+          "isPrompting": false
+        }
+      ]
+    }
+  ],
+  "queryResult": [
+    {
+      "name": "initial-not-waiting",
+      "input": {
+        "_tag": "Initial",
+        "waiting": false
+      },
+      "expected": {
+        "_tag": "Initial",
+        "waiting": false,
+        "data": null,
+        "hasRefreshFailure": false,
+        "isInitial": true,
+        "isFailure": false,
+        "isReady": false,
+        "ssrStatus": 200
+      }
+    },
+    {
+      "name": "initial-waiting",
+      "input": {
+        "_tag": "Initial",
+        "waiting": true
+      },
+      "expected": {
+        "_tag": "Initial",
+        "waiting": true,
+        "data": null,
+        "hasRefreshFailure": false,
+        "isInitial": true,
+        "isFailure": false,
+        "isReady": false,
+        "ssrStatus": 200
+      }
+    },
+    {
+      "name": "success-settled",
+      "input": {
+        "_tag": "Success",
+        "value": "Revision 1",
+        "waiting": false
+      },
+      "expected": {
+        "_tag": "Ready",
+        "waiting": false,
+        "data": "Revision 1",
+        "hasRefreshFailure": false,
+        "isInitial": false,
+        "isFailure": false,
+        "isReady": true,
+        "ssrStatus": 200
+      }
+    },
+    {
+      "name": "success-revalidating",
+      "input": {
+        "_tag": "Success",
+        "value": "Revision 2",
+        "waiting": true
+      },
+      "expected": {
+        "_tag": "Ready",
+        "waiting": true,
+        "data": "Revision 2",
+        "hasRefreshFailure": false,
+        "isInitial": false,
+        "isFailure": false,
+        "isReady": true,
+        "ssrStatus": 200
+      }
+    },
+    {
+      "name": "failure-cold-not-waiting",
+      "input": {
+        "_tag": "Failure",
+        "cause": "SSR offline",
+        "waiting": false,
+        "previousSuccess": null
+      },
+      "expected": {
+        "_tag": "Failure",
+        "waiting": false,
+        "data": null,
+        "hasRefreshFailure": false,
+        "isInitial": false,
+        "isFailure": true,
+        "isReady": false,
+        "ssrStatus": 503
+      }
+    },
+    {
+      "name": "failure-cold-waiting",
+      "input": {
+        "_tag": "Failure",
+        "cause": "SSR offline",
+        "waiting": true,
+        "previousSuccess": null
+      },
+      "expected": {
+        "_tag": "Failure",
+        "waiting": true,
+        "data": null,
+        "hasRefreshFailure": false,
+        "isInitial": false,
+        "isFailure": true,
+        "isReady": false,
+        "ssrStatus": 503
+      }
+    },
+    {
+      "name": "failure-refresh-preserves-data-settled",
+      "input": {
+        "_tag": "Failure",
+        "cause": "Refresh timeout",
+        "waiting": false,
+        "previousSuccess": "Revision 1"
+      },
+      "expected": {
+        "_tag": "Ready",
+        "waiting": false,
+        "data": "Revision 1",
+        "hasRefreshFailure": true,
+        "isInitial": false,
+        "isFailure": false,
+        "isReady": true,
+        "ssrStatus": 200
+      }
+    },
+    {
+      "name": "failure-refresh-preserves-data-retrying",
+      "input": {
+        "_tag": "Failure",
+        "cause": "Refresh timeout",
+        "waiting": true,
+        "previousSuccess": "Revision 1"
+      },
+      "expected": {
+        "_tag": "Ready",
+        "waiting": true,
+        "data": "Revision 1",
+        "hasRefreshFailure": true,
+        "isInitial": false,
+        "isFailure": false,
+        "isReady": true,
+        "ssrStatus": 200
+      }
+    }
+  ],
+  "schemaFormPaths": [
+    {
+      "name": "drop-descendants-preserve-sibling-prefix",
+      "initial": {
+        "edited": [],
+        "touched": [],
+        "serverErrors": [
+          {
+            "path": "item",
+            "messages": ["Root item error"]
+          },
+          {
+            "path": "item.sku",
+            "messages": ["Bad item sku"]
+          },
+          {
+            "path": "items.0",
+            "messages": ["Row 0 error"]
+          },
+          {
+            "path": "items.0.sku",
+            "messages": ["Row 0 sku error"]
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "update",
+          "path": "item"
+        }
+      ],
+      "expected": {
+        "edited": ["item"],
+        "touched": [],
+        "serverErrors": [
+          {
+            "path": "items.0",
+            "messages": ["Row 0 error"]
+          },
+          {
+            "path": "items.0.sku",
+            "messages": ["Row 0 sku error"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove-index-0-shifts-and-drops",
+      "initial": {
+        "edited": ["items.0.sku", "items.1.sku", "projectCode"],
+        "touched": ["items.1.sku", "items.2.quantity"],
+        "serverErrors": [
+          {
+            "path": "items.0.sku",
+            "messages": ["Server error row 0"]
+          },
+          {
+            "path": "items.2.sku",
+            "messages": ["Server error row 2"]
+          },
+          {
+            "path": "items",
+            "messages": ["Array-level error"]
+          },
+          {
+            "path": "projectCode",
+            "messages": ["Taken"]
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "removeArrayItem",
+          "arrayPath": "items",
+          "index": 0
+        }
+      ],
+      "expected": {
+        "edited": ["items.0.sku", "projectCode", "items"],
+        "touched": ["items.0.sku", "items.1.quantity"],
+        "serverErrors": [
+          {
+            "path": "items.1.sku",
+            "messages": ["Server error row 2"]
+          },
+          {
+            "path": "projectCode",
+            "messages": ["Taken"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove-middle-index-1-with-multi-digit-index",
+      "initial": {
+        "edited": ["items.0.sku", "items.1.sku", "items.2.sku", "items.12.sku"],
+        "touched": ["items.0.sku", "items.1.sku", "items.12.sku"],
+        "serverErrors": [
+          {
+            "path": "items.0.sku",
+            "messages": ["Err 0"]
+          },
+          {
+            "path": "items.1.sku",
+            "messages": ["Err 1"]
+          },
+          {
+            "path": "items.2.sku",
+            "messages": ["Err 2"]
+          },
+          {
+            "path": "items.12.sku",
+            "messages": ["Err 12"]
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "removeArrayItem",
+          "arrayPath": "items",
+          "index": 1
+        }
+      ],
+      "expected": {
+        "edited": ["items.0.sku", "items.1.sku", "items.11.sku", "items"],
+        "touched": ["items.0.sku", "items.11.sku"],
+        "serverErrors": [
+          {
+            "path": "items.0.sku",
+            "messages": ["Err 0"]
+          },
+          {
+            "path": "items.1.sku",
+            "messages": ["Err 2"]
+          },
+          {
+            "path": "items.11.sku",
+            "messages": ["Err 12"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "move-forward-then-inverse-roundtrip",
+      "initial": {
+        "edited": ["items.0.sku", "items.1.sku"],
+        "touched": ["items.0.sku", "items.1.sku", "items.2.quantity"],
+        "serverErrors": [
+          {
+            "path": "items.0.sku",
+            "messages": ["Err A"]
+          },
+          {
+            "path": "items.1.sku",
+            "messages": ["Err B"]
+          },
+          {
+            "path": "items.2.quantity",
+            "messages": ["Err C"]
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "moveArrayItem",
+          "arrayPath": "items",
+          "fromIndex": 0,
+          "toIndex": 2
+        },
+        {
+          "op": "moveArrayItem",
+          "arrayPath": "items",
+          "fromIndex": 2,
+          "toIndex": 0
+        }
+      ],
+      "expected": {
+        "edited": ["items.0.sku", "items.1.sku", "items"],
+        "touched": ["items.0.sku", "items.1.sku", "items.2.quantity"],
+        "serverErrors": [
+          {
+            "path": "items.0.sku",
+            "messages": ["Err A"]
+          },
+          {
+            "path": "items.1.sku",
+            "messages": ["Err B"]
+          },
+          {
+            "path": "items.2.quantity",
+            "messages": ["Err C"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "move-backward-and-self-noop",
+      "initial": {
+        "edited": ["items.1.sku", "items.3.sku"],
+        "touched": ["items.1.sku", "items.2.sku", "items.3.sku"],
+        "serverErrors": [
+          {
+            "path": "items.1.sku",
+            "messages": ["Err 1"]
+          },
+          {
+            "path": "items.2.sku",
+            "messages": ["Err 2"]
+          },
+          {
+            "path": "items.3.sku",
+            "messages": ["Err 3"]
+          }
+        ]
+      },
+      "ops": [
+        {
+          "op": "moveArrayItem",
+          "arrayPath": "items",
+          "fromIndex": 3,
+          "toIndex": 1
+        },
+        {
+          "op": "moveArrayItem",
+          "arrayPath": "items",
+          "fromIndex": 1,
+          "toIndex": 1
+        }
+      ],
+      "expected": {
+        "edited": ["items.2.sku", "items.1.sku", "items"],
+        "touched": ["items.2.sku", "items.3.sku", "items.1.sku"],
+        "serverErrors": [
+          {
+            "path": "items.2.sku",
+            "messages": ["Err 1"]
+          },
+          {
+            "path": "items.3.sku",
+            "messages": ["Err 2"]
+          },
+          {
+            "path": "items.1.sku",
+            "messages": ["Err 3"]
+          }
+        ]
+      }
+    }
+  ],
+  "warehouseStore": [
+    {
+      "name": "toctou-block-mid-dispatch-rejects-and-preserves-batch",
+      "steps": [
+        {
+          "command": {
+            "op": "preflightDispatchCart",
+            "cartId": "cart-101",
+            "simulateConflict": false,
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "preflightDispatch",
+              "cartId": "cart-101",
+              "cartCode": "CART-101",
+              "pickCount": 6,
+              "valueCents": 14500,
+              "warningCount": 0
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "validate",
+            "auditNote": "",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "dispatchStep",
+              "step": "validate",
+              "completed": 1,
+              "total": 4,
+              "batchId": null
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "blockCart",
+            "cartId": "cart-101",
+            "reason": "damage",
+            "note": "Forklift dent",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "cart",
+              "cart": {
+                "id": "cart-101",
+                "code": "CART-101",
+                "station": null,
+                "status": "Blocked",
+                "pickCount": 6,
+                "valueCents": 14500,
+                "warningCount": 0,
+                "blockReason": "damage",
+                "blockNote": "Forklift dent",
+                "lastBatchId": null
+              }
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "reserve",
+            "auditNote": "",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Cart CART-101 is blocked"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "erp",
+            "auditNote": "Attempt",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Cart CART-101 is blocked"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "unblockCart",
+            "cartId": "cart-101",
+            "simulateConflict": false,
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "cart",
+              "cart": {
+                "id": "cart-101",
+                "code": "CART-101",
+                "station": null,
+                "status": "Free",
+                "pickCount": 6,
+                "valueCents": 14500,
+                "warningCount": 0,
+                "blockReason": null,
+                "blockNote": null,
+                "lastBatchId": null
+              }
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "erp",
+            "auditNote": "Supervisor cleared",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "dispatchStep",
+              "step": "erp",
+              "completed": 4,
+              "total": 4,
+              "batchId": "BATCH-0001"
+            }
+          }
+        }
+      ],
+      "finalCarts": [
+        {
+          "id": "cart-101",
+          "code": "CART-101",
+          "station": null,
+          "status": "Dispatched",
+          "pickCount": 6,
+          "valueCents": 14500,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": "Supervisor cleared",
+          "lastBatchId": "BATCH-0001"
+        },
+        {
+          "id": "cart-102",
+          "code": "CART-102",
+          "station": null,
+          "status": "Free",
+          "pickCount": 4,
+          "valueCents": 8900,
+          "warningCount": 2,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-204",
+          "code": "CART-204",
+          "station": "Packstation B",
+          "status": "InUse",
+          "pickCount": 8,
+          "valueCents": 21200,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-309",
+          "code": "CART-309",
+          "station": null,
+          "status": "Blocked",
+          "pickCount": 0,
+          "valueCents": 0,
+          "warningCount": 0,
+          "blockReason": "maintenance",
+          "blockNote": "Caster inspection",
+          "lastBatchId": null
+        }
+      ]
+    },
+    {
+      "name": "toctou-block-before-release-rejects",
+      "steps": [
+        {
+          "command": {
+            "op": "preflightReleaseCart",
+            "cartId": "cart-102",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "preflightRelease",
+              "cartId": "cart-102",
+              "cartCode": "CART-102",
+              "pickCount": 4
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "blockCart",
+            "cartId": "cart-102",
+            "reason": "inventory",
+            "note": "Cycle count",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "cart",
+              "cart": {
+                "id": "cart-102",
+                "code": "CART-102",
+                "station": null,
+                "status": "Blocked",
+                "pickCount": 4,
+                "valueCents": 8900,
+                "warningCount": 2,
+                "blockReason": "inventory",
+                "blockNote": "Cycle count",
+                "lastBatchId": null
+              }
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "releaseCart",
+            "cartId": "cart-102",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Cart CART-102 is blocked"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "preflightReleaseCart",
+            "cartId": "cart-309",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Cart CART-309 is blocked"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "unblockCart",
+            "cartId": "cart-102",
+            "simulateConflict": false,
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "cart",
+              "cart": {
+                "id": "cart-102",
+                "code": "CART-102",
+                "station": null,
+                "status": "Free",
+                "pickCount": 4,
+                "valueCents": 8900,
+                "warningCount": 2,
+                "blockReason": null,
+                "blockNote": null,
+                "lastBatchId": null
+              }
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "releaseCart",
+            "cartId": "cart-102",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "released",
+              "cart": {
+                "id": "cart-102",
+                "code": "CART-102",
+                "station": null,
+                "status": "Free",
+                "pickCount": 0,
+                "valueCents": 0,
+                "warningCount": 0,
+                "blockReason": null,
+                "blockNote": null,
+                "lastBatchId": null
+              },
+              "clearedPicks": 4
+            }
+          }
+        }
+      ],
+      "finalCarts": [
+        {
+          "id": "cart-101",
+          "code": "CART-101",
+          "station": null,
+          "status": "Free",
+          "pickCount": 6,
+          "valueCents": 14500,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-102",
+          "code": "CART-102",
+          "station": null,
+          "status": "Free",
+          "pickCount": 0,
+          "valueCents": 0,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-204",
+          "code": "CART-204",
+          "station": "Packstation B",
+          "status": "InUse",
+          "pickCount": 8,
+          "valueCents": 21200,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-309",
+          "code": "CART-309",
+          "station": null,
+          "status": "Blocked",
+          "pickCount": 0,
+          "valueCents": 0,
+          "warningCount": 0,
+          "blockReason": "maintenance",
+          "blockNote": "Caster inspection",
+          "lastBatchId": null
+        }
+      ]
+    },
+    {
+      "name": "inuse-cart-guards-and-validation",
+      "steps": [
+        {
+          "command": {
+            "op": "unblockCart",
+            "cartId": "cart-204",
+            "simulateConflict": false,
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ResourceCheckoutConflictError",
+              "reason": "resource-in-use",
+              "resourceType": "cart",
+              "resourceName": "CART-204"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "preflightReleaseCart",
+            "cartId": "cart-204",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "CartInUseError",
+              "cartCode": "CART-204",
+              "station": "Packstation B"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "releaseCart",
+            "cartId": "cart-204",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "CartInUseError",
+              "cartCode": "CART-204",
+              "station": "Packstation B"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-204",
+            "step": "validate",
+            "auditNote": "",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ResourceCheckoutConflictError",
+              "reason": "resource-in-use",
+              "resourceType": "cart",
+              "resourceName": "CART-204"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "blockCart",
+            "cartId": "cart-101",
+            "reason": "damage",
+            "note": "no",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Notes are required (min 5 characters) for damage or other reasons"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-102",
+            "step": "validate",
+            "auditNote": "ok",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Audit note must be at least 5 characters when warnings are present"
+            }
+          }
+        }
+      ],
+      "finalCarts": [
+        {
+          "id": "cart-101",
+          "code": "CART-101",
+          "station": null,
+          "status": "Free",
+          "pickCount": 6,
+          "valueCents": 14500,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-102",
+          "code": "CART-102",
+          "station": null,
+          "status": "Free",
+          "pickCount": 4,
+          "valueCents": 8900,
+          "warningCount": 2,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-204",
+          "code": "CART-204",
+          "station": "Packstation B",
+          "status": "InUse",
+          "pickCount": 8,
+          "valueCents": 21200,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-309",
+          "code": "CART-309",
+          "station": null,
+          "status": "Blocked",
+          "pickCount": 0,
+          "valueCents": 0,
+          "warningCount": 0,
+          "blockReason": "maintenance",
+          "blockNote": "Caster inspection",
+          "lastBatchId": null
+        }
+      ]
+    },
+    {
+      "name": "session-expired-unknown-cart-and-batch-sequence",
+      "steps": [
+        {
+          "command": {
+            "op": "unblockCart",
+            "cartId": "cart-999",
+            "simulateConflict": false,
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "ApiError",
+              "message": "Unknown cart \"cart-999\""
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "validate",
+            "auditNote": "",
+            "simulateExpired": true
+          },
+          "outcome": {
+            "ok": false,
+            "error": {
+              "_tag": "SessionExpiredError",
+              "action": "dispatchCart:validate"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-101",
+            "step": "erp",
+            "auditNote": "Clean",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "dispatchStep",
+              "step": "erp",
+              "completed": 4,
+              "total": 4,
+              "batchId": "BATCH-0001"
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-102",
+            "step": "validate",
+            "auditNote": "Checked warnings",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "dispatchStep",
+              "step": "validate",
+              "completed": 1,
+              "total": 4,
+              "batchId": null
+            }
+          }
+        },
+        {
+          "command": {
+            "op": "dispatchCartStep",
+            "cartId": "cart-102",
+            "step": "erp",
+            "auditNote": "Checked warnings",
+            "simulateExpired": false
+          },
+          "outcome": {
+            "ok": true,
+            "value": {
+              "kind": "dispatchStep",
+              "step": "erp",
+              "completed": 4,
+              "total": 4,
+              "batchId": "BATCH-0002"
+            }
+          }
+        }
+      ],
+      "finalCarts": [
+        {
+          "id": "cart-101",
+          "code": "CART-101",
+          "station": null,
+          "status": "Dispatched",
+          "pickCount": 6,
+          "valueCents": 14500,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": "Clean",
+          "lastBatchId": "BATCH-0001"
+        },
+        {
+          "id": "cart-102",
+          "code": "CART-102",
+          "station": null,
+          "status": "Dispatched",
+          "pickCount": 4,
+          "valueCents": 8900,
+          "warningCount": 2,
+          "blockReason": null,
+          "blockNote": "Checked warnings",
+          "lastBatchId": "BATCH-0002"
+        },
+        {
+          "id": "cart-204",
+          "code": "CART-204",
+          "station": "Packstation B",
+          "status": "InUse",
+          "pickCount": 8,
+          "valueCents": 21200,
+          "warningCount": 0,
+          "blockReason": null,
+          "blockNote": null,
+          "lastBatchId": null
+        },
+        {
+          "id": "cart-309",
+          "code": "CART-309",
+          "station": null,
+          "status": "Blocked",
+          "pickCount": 0,
+          "valueCents": 0,
+          "warningCount": 0,
+          "blockReason": "maintenance",
+          "blockNote": "Caster inspection",
+          "lastBatchId": null
+        }
+      ]
+    }
+  ]
+}

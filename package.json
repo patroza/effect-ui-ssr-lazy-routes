@@ -21,6 +21,7 @@
     "format:check": "vp fmt --check",
     "test": "vp test run",
     "verify:bundles": "node scripts/verify-bundles.ts",
+    "verify:lean": "node scripts/verify-lean.ts",
     "smoke": "node scripts/smoke.ts",
     "knip": "knip --no-progress",
     "check": "vp run format:check && vp run lint && vp run typecheck && vp run build:client && vp run build:server && vp run verify:bundles && vp run test && vp run smoke && vp run knip"

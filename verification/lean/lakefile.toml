@@ -1,0 +1,10 @@
+name = "effect-ui-verify"
+version = "0.1.0"
+defaultTargets = ["EffectUiVerify", "verify-suite"]
+
+[[lean_lib]]
+name = "EffectUiVerify"
+
+[[lean_exe]]
+name = "verify-suite"
+root = "Main"
