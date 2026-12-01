@@ -1,0 +1,6 @@
+name = "effect-ui-proofs"
+version = "0.1.0"
+defaultTargets = ["EffectUiProofs"]
+
+[[lean_lib]]
+name = "EffectUiProofs"

@@ -47,3 +47,18 @@ jobs:
         with:
           path: node_modules/.vite/task-cache
           key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+
+  verify-lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Build and audit Lean 4 proofs
+        uses: leanprover/lean-action@v1.7.1
+        with:
+          lake-package-directory: proofs/lean
+          build: "true"
+          use-mathlib-cache: "false"
+          axiom-audit: "true"
+          axiom-audit-root: "EffectUiProofs"
