@@ -38,6 +38,9 @@ jobs:
           restore-keys: |
             vite-task-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Verify Quint
+        run: pnpm run verify:quint
+
       - name: Check
         run: pnpm check
 

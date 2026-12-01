@@ -21,6 +21,7 @@
     "format:check": "vp fmt --check",
     "test": "vp test run",
     "verify:bundles": "node scripts/verify-bundles.ts",
+    "verify:quint": "node scripts/verify-quint.mjs",
     "smoke": "node scripts/smoke.ts",
     "knip": "knip --no-progress",
     "check": "vp run format:check && vp run lint && vp run typecheck && vp run build:client && vp run build:server && vp run verify:bundles && vp run test && vp run smoke && vp run knip"
@@ -35,6 +36,7 @@
     "@effect/tsgo": "0.74.1",
     "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@9a74c82",
     "@effect/vitest": "4.1.7",
+    "@informalsystems/quint": "0.35.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.11",
     "happy-dom": "21.0.4",
