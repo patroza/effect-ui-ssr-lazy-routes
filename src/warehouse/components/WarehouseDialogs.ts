@@ -252,7 +252,8 @@ export const renderWarehouseDialogs = (
 
     confirmAlertDialog(h, {
       key: "dispatch-alert-dialog",
-      open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount === 0,
+      open:
+        dispatchModalModel !== null && dispatchModalModel.preflight.warningCount === 0 && sessionPromptModel === null,
       onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
       popupTestId: "dispatch-alert-popup",
       titleText:
@@ -276,7 +277,7 @@ export const renderWarehouseDialogs = (
 
     modalDialog(h, {
       key: "dispatch-warn-dialog",
-      open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount > 0,
+      open: dispatchModalModel !== null && dispatchModalModel.preflight.warningCount > 0 && sessionPromptModel === null,
       onClose: () => WarehouseState.WarehouseMessage.RequestedCloseDispatchModal(),
       popupTestId: "dispatch-warn-popup",
       titleText:

@@ -184,6 +184,12 @@ const RefreshCarts = Command.make("warehouse/RefreshCarts", { args: {} }, () =>
 
 const dispatchToastId = (cartId: string): string => `warehouse-dispatch-${cartId}`
 
+const hasActiveOverlay = (model: WarehouseModel): boolean =>
+  model.blockDialog !== null ||
+  model.releaseAlert !== null ||
+  model.dispatchModal !== null ||
+  model.sessionPrompt !== null
+
 const intentOfAction = (action: PendingRetryAction): WorkflowIntent => {
   switch (action._tag) {
     case "RetryUnblock":
@@ -487,7 +493,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     ToggledOptInToasts: () => $.evolve({ toastsEnabled: !$.model.toastsEnabled }),
     ClickedRefreshCarts: () => $.run(RefreshCarts.make()),
 
-    ClickedUnblock: ({ cartId, cartCode }) => startPendingAction({ _tag: "RetryUnblock", cartId, cartCode }),
+    ClickedUnblock: ({ cartId, cartCode }) =>
+      hasActiveOverlay($.model) || $.model.preparing !== null
+        ? $.model
+        : startPendingAction({ _tag: "RetryUnblock", cartId, cartCode }),
 
     SucceededUnblock: ({ cartId, cartCode }) => {
       const description = t("warehouse.successUnblock", { cartCode })
@@ -505,15 +514,17 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedOpenBlockDialog: ({ cartId, cartCode }) =>
-      $.evolve({
-        blockDialog: {
-          cartId,
-          cartCode,
-          form: blockForm.init(Warehouse.defaultBlockCartFormValues),
-          submitting: false,
-          failure: null
-        }
-      }),
+      hasActiveOverlay($.model) || $.model.preparing !== null || WarehouseFlow.isRunning($.model.flow)
+        ? $.model
+        : $.evolve({
+            blockDialog: {
+              cartId,
+              cartCode,
+              form: blockForm.init(Warehouse.defaultBlockCartFormValues),
+              submitting: false,
+              failure: null
+            }
+          }),
 
     ChangedBlockReason: ({ reason }) =>
       updateBlockDialog((dialog) => ({
@@ -536,7 +547,9 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
       })),
 
     RequestedCloseBlockDialog: () =>
-      $.model.blockDialog?.submitting === true ? $.model : $.evolve({ blockDialog: null }),
+      $.model.blockDialog?.submitting === true || $.model.sessionPrompt !== null
+        ? $.model
+        : $.evolve({ blockDialog: null }),
 
     SubmittedBlockForm: () => {
       const dialog = $.model.blockDialog
@@ -578,21 +591,29 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedReleaseCart: ({ cartId, cartCode }) =>
-      startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }),
+      hasActiveOverlay($.model) || $.model.preparing !== null
+        ? $.model
+        : startPendingAction({ _tag: "RetryPreflightRelease", cartId, cartCode }),
 
     SucceededPreflightRelease: ({ preflight, span }) =>
-      $.evolve({
-        preparing: null,
-        lastRetry: null,
-        releaseAlert: {
-          preflight,
-          span,
-          submitting: false
-        }
-      }),
+      $.model.sessionPrompt !== null
+        ? $.evolve({ preparing: null })
+        : $.evolve({
+            blockDialog: null,
+            dispatchModal: null,
+            preparing: null,
+            lastRetry: null,
+            releaseAlert: {
+              preflight,
+              span,
+              submitting: false
+            }
+          }),
 
     RequestedCloseReleaseAlert: () =>
-      $.model.releaseAlert?.submitting === true ? $.model : $.evolve({ releaseAlert: null }),
+      $.model.releaseAlert?.submitting === true || $.model.sessionPrompt !== null
+        ? $.model
+        : $.evolve({ releaseAlert: null }),
 
     ConfirmedReleaseCart: () => {
       const alert = $.model.releaseAlert
@@ -618,19 +639,25 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedDispatchCart: ({ cartId, cartCode }) =>
-      startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }),
+      hasActiveOverlay($.model) || $.model.preparing !== null
+        ? $.model
+        : startPendingAction({ _tag: "RetryPreflightDispatch", cartId, cartCode }),
 
     SucceededPreflightDispatch: ({ preflight, span }) =>
-      $.evolve({
-        preparing: null,
-        lastRetry: null,
-        dispatchModal: {
-          preflight,
-          auditNote: "",
-          noteError: false,
-          span
-        }
-      }),
+      $.model.sessionPrompt !== null
+        ? $.evolve({ preparing: null })
+        : $.evolve({
+            blockDialog: null,
+            releaseAlert: null,
+            preparing: null,
+            lastRetry: null,
+            dispatchModal: {
+              preflight,
+              auditNote: "",
+              noteError: false,
+              span
+            }
+          }),
 
     ChangedDispatchAuditNote: ({ note }) =>
       $.model.dispatchModal === null
@@ -643,7 +670,7 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
             }
           }),
 
-    RequestedCloseDispatchModal: () => $.evolve({ dispatchModal: null }),
+    RequestedCloseDispatchModal: () => ($.model.sessionPrompt !== null ? $.model : $.evolve({ dispatchModal: null })),
 
     ConfirmedDispatchCart: () => {
       const modal = $.model.dispatchModal
@@ -664,6 +691,13 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ProgressedDispatch: ({ cartId, cartCode, step, completed, total, batchId }) => {
+      if (
+        $.model.flow._tag !== "Running" ||
+        $.model.flow.intent._tag !== "Dispatch" ||
+        $.model.flow.intent.cartId !== cartId
+      ) {
+        return $.model
+      }
       if (step === "erp" && batchId !== null) {
         const message = t("warehouse.successDispatch", { batchId, cartCode })
         const nextFlow = WarehouseFlow.succeeded({ _tag: "Dispatch", cartId, cartCode }, { message })
@@ -772,9 +806,10 @@ export const updateWarehouseModel = WarehouseConsoleSpec.update(($, message) => 
     },
 
     ClickedRetryLastError: () => {
-      const retry = $.model.lastRetry
-      if (retry === null) return $.model
-      return startPendingAction(retry)
+      if (hasActiveOverlay($.model) || $.model.preparing !== null || $.model.lastRetry === null) {
+        return $.model
+      }
+      return startPendingAction($.model.lastRetry)
     },
 
     ClickedDismissBanner: () => $.evolve({ flow: WarehouseFlow.dismiss(), lastRetry: null }),
