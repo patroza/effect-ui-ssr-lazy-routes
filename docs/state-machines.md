@@ -45,9 +45,9 @@ stateDiagram-v2
     [*] --> ActiveAction : "Unblock / Block / Release / Dispatch"
     ActiveAction --> SessionPrompt : "SessionExpiredError (preserves draft & span)"
     SessionPrompt --> Refreshing : "ConfirmedSessionRefresh"
-    SessionPrompt --> ActiveAction : "RequestedCloseSessionPrompt (cancel)"
+    SessionPrompt --> RecoveryFailed : "RequestedCloseSessionPrompt (clears sessionPrompt)"
     Refreshing --> ActiveAction : "SucceededSessionRefresh -> replay pending action"
-    Refreshing --> SessionPrompt : "FailedSessionRefresh"
+    Refreshing --> RecoveryFailed : "FailedSessionRefresh (clears sessionPrompt)"
   }
 ```
 
@@ -86,7 +86,7 @@ stateDiagram-v2
     Initial --> Ready : "RPC query succeeded"
     Initial --> Failure : "RPC query failed (no previousSuccess)"
 
-    Failure --> Initial : "Retry clicked (Query.invalidate)"
+    Failure --> Failure : "Retry clicked (waiting = true)"
     Failure --> Ready : "Retry succeeded"
 
     Ready --> ReadyRefreshing : "Query.invalidate / visibility / reconnect"
