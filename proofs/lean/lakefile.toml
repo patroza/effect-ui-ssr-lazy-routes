@@ -1,4 +1,4 @@
-name = "effect-ui-proofs"
+name = "effect_ui_proofs"
 version = "0.1.0"
 defaultTargets = ["EffectUiProofs"]
 
