@@ -1,9 +1,10 @@
 import { TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import { HttpClientError } from "effect/http"
 import { TestClock } from "effect/testing"
 import * as Design from "../src/design/classes.ts"
+import * as WarehouseStore from "../src/server/services/WarehouseStore.ts"
 import * as Helpers from "./helpers.ts"
 import * as TestRpc from "./support/rpc.ts"
 
@@ -506,4 +507,134 @@ describe("/warehouse Scanner Command Console", () => {
       expect(cardTokens.has("dark:border-neutral-800")).toBe(false)
     }
   })
+
+  it.effect(
+    "prevents mid-stream dispatch/release TOCTOU on blocked or in-use carts and preserves BATCH-* numbers and invariants",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const firstFailure = (cause: Cause.Cause<unknown>) => Cause.findErrorOption(cause)
+
+        // Operator A preflights cart-101 and completes step 1 ("validate").
+        const preflight = yield* store.preflightDispatchCart({
+          cartId: "cart-101",
+          simulateConflict: false,
+          simulateExpired: false
+        })
+        expect(preflight.cartCode).toBe("CART-101")
+
+        const validateStep = yield* store.dispatchCartStep({
+          cartId: "cart-101",
+          step: "validate",
+          auditNote: "",
+          simulateExpired: false
+        })
+        expect(validateStep).toEqual({ step: "validate", completed: 1, total: 4, batchId: null })
+
+        // Operator B concurrently blocks cart-101 mid-stream before Operator A reaches "erp".
+        const blocked = yield* store.blockCart({
+          cartId: "cart-101",
+          reason: "damage",
+          note: "Forklift impact",
+          simulateExpired: false
+        })
+        expect(blocked.status).toBe("Blocked")
+
+        // Operator A attempts subsequent dispatch steps in EN & DE -> rejected without changing state or leaking BATCH-*.
+        const reserveExitEn = yield* Effect.exit(
+          store.dispatchCartStep({
+            cartId: "cart-101",
+            step: "reserve",
+            auditNote: "",
+            simulateExpired: false
+          })
+        )
+        expect(Exit.isFailure(reserveExitEn)).toBe(true)
+        if (Exit.isFailure(reserveExitEn)) {
+          const err = firstFailure(reserveExitEn.cause)
+          expect(err._tag).toBe("Some")
+          if (err._tag === "Some") {
+            expect(err.value).toMatchObject({ _tag: "ApiError", message: "Cart CART-101 is blocked" })
+          }
+        }
+
+        const erpExitDe = yield* Effect.exit(
+          store.dispatchCartStep(
+            {
+              cartId: "cart-101",
+              step: "erp",
+              auditNote: "",
+              simulateExpired: false
+            },
+            "de"
+          )
+        )
+        expect(Exit.isFailure(erpExitDe)).toBe(true)
+        if (Exit.isFailure(erpExitDe)) {
+          const err = firstFailure(erpExitDe.cause)
+          expect(err._tag).toBe("Some")
+          if (err._tag === "Some") {
+            expect(err.value).toMatchObject({ _tag: "ApiError", message: "Wagen CART-101 ist gesperrt" })
+          }
+        }
+
+        // Release preflight and release commit also reject blocked carts ("cart-101" and seeded "cart-309").
+        const preflightReleaseBlocked = yield* Effect.exit(
+          store.preflightReleaseCart({ cartId: "cart-101", simulateExpired: false })
+        )
+        expect(Exit.isFailure(preflightReleaseBlocked)).toBe(true)
+
+        const releaseBlocked = yield* Effect.exit(store.releaseCart({ cartId: "cart-309", simulateExpired: false }))
+        expect(Exit.isFailure(releaseBlocked)).toBe(true)
+        if (Exit.isFailure(releaseBlocked)) {
+          const err = firstFailure(releaseBlocked.cause)
+          expect(err._tag).toBe("Some")
+          if (err._tag === "Some") {
+            expect(err.value).toMatchObject({ _tag: "ApiError", message: "Cart CART-309 is blocked" })
+          }
+        }
+
+        // Unblocking an InUse cart fails with ResourceCheckoutConflictError and preserves station.
+        const unblockInUse = yield* Effect.exit(
+          store.unblockCart({ cartId: "cart-204", simulateConflict: false, simulateExpired: false })
+        )
+        expect(Exit.isFailure(unblockInUse)).toBe(true)
+        if (Exit.isFailure(unblockInUse)) {
+          const err = firstFailure(unblockInUse.cause)
+          expect(err._tag).toBe("Some")
+          if (err._tag === "Some") {
+            expect(err.value).toMatchObject({
+              _tag: "ResourceCheckoutConflictError",
+              reason: "resource-in-use",
+              resourceType: "cart",
+              resourceName: "CART-204"
+            })
+          }
+        }
+
+        // Next valid dispatch ("cart-102") gets BATCH-0001 -> zero batch numbers consumed by rejected "cart-101".
+        const committed = yield* store.dispatchCartStep({
+          cartId: "cart-102",
+          step: "erp",
+          auditNote: "Supervisor approved",
+          simulateExpired: false
+        })
+        expect(committed).toEqual({ step: "erp", completed: 4, total: 4, batchId: "BATCH-0001" })
+
+        const carts = yield* store.listCarts("en")
+        const cart101 = carts.find((c) => c.id === "cart-101")
+        expect(cart101).toMatchObject({
+          status: "Blocked",
+          station: null,
+          blockReason: "damage",
+          blockNote: "Forklift impact",
+          lastBatchId: null
+        })
+        for (const cart of carts) {
+          if (cart.status !== "Blocked") expect(cart.blockReason).toBeNull()
+          if (cart.status !== "InUse") expect(cart.station).toBeNull()
+        }
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+  )
 })
