@@ -173,9 +173,22 @@ export class WarehouseStore extends Context.Service<WarehouseStore>()(
                 current
               ]
             }
+            if (cart.status === "InUse") {
+              return [
+                Effect.fail(
+                  new Warehouse.ResourceCheckoutConflictError({
+                    reason: "resource-in-use",
+                    resourceType: "cart",
+                    resourceName: cart.code
+                  })
+                ),
+                current
+              ]
+            }
             const updated: StoredWarehouseCart = {
               ...cart,
               status: "Free",
+              station: null,
               blockReason: null,
               blockNote: null
             }

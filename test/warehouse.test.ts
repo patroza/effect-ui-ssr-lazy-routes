@@ -825,5 +825,25 @@ describe("/warehouse Scanner Command Console", () => {
         }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
       })
     )
+
+    it.effect("rejects unblockCart on InUse cart-204 without clearing station", () =>
+      Effect.gen(function* () {
+        const store = yield* WarehouseStore.WarehouseStore
+
+        const err = yield* Effect.flip(
+          store.unblockCart({ cartId: "cart-204", simulateConflict: false, simulateExpired: false }, "en")
+        )
+        expect(err._tag).toBe("ResourceCheckoutConflictError")
+        if (err._tag === "ResourceCheckoutConflictError") {
+          expect(err.reason).toBe("resource-in-use")
+          expect(err.resourceName).toBe("CART-204")
+        }
+
+        const carts = yield* store.listCarts("en")
+        const cart204 = carts.find((cart) => cart.id === "cart-204")
+        expect(cart204?.status).toBe("InUse")
+        expect(cart204?.station).toBe("Packstation B")
+      }).pipe(Effect.provide(WarehouseStore.WarehouseStore.layer))
+    )
   })
 })
