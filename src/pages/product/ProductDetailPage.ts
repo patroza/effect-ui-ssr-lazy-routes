@@ -137,7 +137,7 @@ const ProductDetailPageNoDeps = Html.component({
     const bookmarked = model.bookmark === "Saved" || product.bookmarked
     return shell
       .attr("data-product-schema", Product.PRODUCT_SCHEMA_CHUNK)
-      .attr("aria-busy", String(result.waiting))
+      .attr("aria-busy", result.waiting ? "true" : "false")
       .children(
         QueryResult.refreshErrorBanner(h, result, {
           onRetry: ProductDetailPageMessage.ClickedRefresh(),
@@ -200,7 +200,7 @@ const ProductDetailPageNoDeps = Html.component({
                       .trigger(h.button.class(Design.ui.button))
                       .attr("data-testid", "inquiry-trigger")
                       .children(t("productDetail.inquiryTrigger")),
-                    dialog.portal(h.dialog)?.children(
+                    dialog.portal(h.div)?.children(
                       DialogUi.DialogBackdrop(h, dialog),
                       DialogUi.DialogViewport(h, dialog).children(
                         DialogUi.DialogPopup(h, dialog)

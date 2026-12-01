@@ -4,13 +4,14 @@ Reference app built on Effect 4, `@effect/ui`, `@effect/ui-kit`, and Tailwind CS
 
 ## Read first
 
-| Topic                                                       | Path                                                                               |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Project overview, toolchain, and chunk boundaries           | [README.md](README.md)                                                             |
-| Query loading, error, and refresh boundary                  | [.agents/traits/query-result-boundary.md](.agents/traits/query-result-boundary.md) |
-| SchemaForm, async validation, and unsaved navigation guards | [docs/complex-forms.md](docs/complex-forms.md)                                     |
-| MVU workflows, Commands, and OTel trace links               | [docs/command-workflow-architecture.md](docs/command-workflow-architecture.md)     |
-| Lazy EN/DE i18n catalogs and localized validation           | [docs/i18n-proposal.md](docs/i18n-proposal.md)                                     |
+| Topic                                                       | Path                                                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Project overview, toolchain, and chunk boundaries           | [README.md](README.md)                                                                     |
+| Query loading, error, and refresh boundary                  | [.agents/traits/query-result-boundary.md](.agents/traits/query-result-boundary.md)         |
+| SchemaForm, async validation, and unsaved navigation guards | [docs/complex-forms.md](docs/complex-forms.md)                                             |
+| MVU workflows, Commands, and OTel trace links               | [docs/command-workflow-architecture.md](docs/command-workflow-architecture.md)             |
+| Lazy EN/DE i18n catalogs and localized validation           | [docs/i18n-proposal.md](docs/i18n-proposal.md)                                             |
+| Dependency & toolchain upgrade runbook                      | [.agents/skills/update-dependencies/SKILL.md](.agents/skills/update-dependencies/SKILL.md) |
 
 ## Always
 

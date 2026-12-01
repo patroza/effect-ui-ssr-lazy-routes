@@ -161,9 +161,9 @@ describe("Query.Service entries hydrate from the server's `~query`", () => {
   })
 })
 
-describe("negative control: native Component.lazy WITHOUT preloadRoute before hydrating", () => {
+describe("native Component.lazy WITHOUT preloadRoute before hydrating", () => {
   it.layer(Helpers.browserEnv, { buildPerTest: true })("on the browser", (it) => {
-    it.effect("replaces the server DOM with the fallback, which is why boot awaits preloadRoute first", () =>
+    it.effect("holds the server DOM in place while the lazy chunk loads and adopts it once ready", () =>
       Effect.gen(function* () {
         const server = yield* Helpers.serverRender("/products?q=mug")
         const side = Helpers.makeSide()
@@ -197,21 +197,23 @@ describe("negative control: native Component.lazy WITHOUT preloadRoute before hy
         // The page module has NOT been imported: nothing awaited `pages.Products.preload()`.
         expect(side.loaded).toEqual([])
         const router = yield* Layer.buildWithScope(BrowserRouter.layer({ routes: Routes.AppRoute }), scope)
-        yield* HtmlHydrate.hydrateEffect(side.app, Router.props(Routes.AppRoute), container, server.state).pipe(
-          Effect.tap((root) => root.adopted),
-          Effect.provideContext(router),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        const root = yield* HtmlHydrate.hydrateEffect(
+          side.app,
+          Router.props(Routes.AppRoute),
+          container,
+          server.state
+        ).pipe(Effect.provideContext(router), Effect.provideService(Scope.Scope, scope))
         yield* TestHost.settle
-        // The load `Component.lazy` started is the one `preload()` shares: once it resolves, settle renders the page.
+        // The load `Component.lazy` started is the one `preload()` shares: once it resolves, settle adopts the page
+        // and `root.adopted` completes without ever flashing the fallback or replacing the server DOM node.
         yield* Helpers.chunkLoaded(side, "/products?q=mug")
-        // The page renders, but as a NEW node: the server's was thrown away.
+        yield* root.adopted
         recordFallbacks(observer.takeRecords())
         expect(container.querySelector('[data-page-chunk="SENTINEL:products-page"]')).not.toBeNull()
         expect(side.loaded).toEqual(["Products"])
-        expect(fallbacks.length).toBeGreaterThan(0)
-        expect(serverSection?.isConnected).toBe(false)
-        expect(container.querySelector("section")).not.toBe(serverSection)
+        expect(fallbacks).toEqual([])
+        expect(serverSection?.isConnected).toBe(true)
+        expect(container.querySelector("section")).toBe(serverSection)
       })
     )
   })

@@ -194,14 +194,16 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         )
         const { container } = browser
         const trigger = browser.before
-        expect(container.querySelector("dialog")).toBeNull()
+        expect(container.querySelector('[role="dialog"]')).toBeNull()
 
         Helpers.click(Helpers.byTestId(container, "inquiry-trigger"))
         yield* Helpers.settleFrames
-        expect(container.querySelector("dialog")).not.toBeNull()
+        const dialog = container.querySelector('[role="dialog"]')
+        expect(dialog).not.toBeNull()
+        expect(dialog?.getAttribute("aria-modal")).toBe("true")
         expect(Helpers.byTestId(container, "inquiry-trigger")).toBe(trigger) // the trigger was adopted, not rebuilt
-        // The popup lives inside the portaled <dialog>, and is labelled by the product's name.
-        expect(container.querySelector("dialog")?.contains(Helpers.byTestId(container, "inquiry-popup"))).toBe(true)
+        // The popup is the portaled role="dialog", labelled by the product's name.
+        expect(dialog).toBe(Helpers.byTestId(container, "inquiry-popup"))
         expect(Helpers.byTestId(container, "inquiry-popup").textContent).toContain("About Field notebook")
 
         Helpers.type(Helpers.byTestId(container, "inquiry-input"), "Is it dot grid?")
@@ -210,7 +212,7 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         Helpers.click(Helpers.byTestId(container, "inquiry-send"))
         yield* Helpers.settleFrames
         expect(Helpers.text(container, '[data-testid="inquiry-sent"]')).toBe("Question sent: “Is it dot grid?”")
-        expect(container.querySelector("dialog")).toBeNull()
+        expect(container.querySelector('[role="dialog"]')).toBeNull()
         expect(Helpers.byTestId(container, "inquiry-trigger")).toBe(trigger)
       })
     )
@@ -221,10 +223,10 @@ describe("@effect/ui-kit primitives: interactive after hydration", () => {
         const { container } = browser
         Helpers.click(Helpers.byTestId(container, "inquiry-trigger"))
         yield* Helpers.settleFrames
-        expect(container.querySelector("dialog")).not.toBeNull()
+        expect(container.querySelector('[role="dialog"]')).not.toBeNull()
         Helpers.click(Helpers.byTestId(container, "inquiry-close"))
         yield* Helpers.settleFrames
-        expect(container.querySelector("dialog")).toBeNull()
+        expect(container.querySelector('[role="dialog"]')).toBeNull()
         expect(container.querySelector('[data-testid="inquiry-sent"]')).toBeNull()
       })
     )

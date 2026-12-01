@@ -26,21 +26,21 @@
     "check": "vp run format:check && vp run lint && vp run typecheck && vp run build:client && vp run build:server && vp run verify:bundles && vp run test && vp run smoke && vp run knip"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@dec1ca9",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@dec1ca9",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82",
     "effect": "4.1.7"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.7",
     "@effect/tsgo": "0.74.1",
-    "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@dec1ca9",
+    "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@9a74c82",
     "@effect/vitest": "4.1.7",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.11",
     "happy-dom": "21.0.4",
-    "knip": "^6.48.0",
+    "knip": "^6.49.0",
     "tailwindcss": "4.3.5",
     "vite-plus": "1.8.0"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.25.1"
 }

@@ -45,7 +45,7 @@ const confirmAlertDialog = <M>(
     },
     view: (alert: AlertDialogParts) =>
       h.div.class("contents").children(
-        alert.portal(h.dialog)?.children(
+        alert.portal(h.div)?.children(
           AlertDialogUi.AlertDialogBackdrop(h, alert),
           AlertDialogUi.AlertDialogViewport(h, alert).children(
             AlertDialogUi.AlertDialogPopup(h, alert)
@@ -109,7 +109,7 @@ const modalDialog = <M>(
     },
     view: (dialog) =>
       h.div.class("contents").children(
-        dialog.portal(h.dialog)?.children(
+        dialog.portal(h.div)?.children(
           DialogUi.DialogBackdrop(h, dialog),
           DialogUi.DialogViewport(h, dialog).children(
             DialogUi.DialogPopup(h, dialog)
