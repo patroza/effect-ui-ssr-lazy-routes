@@ -1,20 +1,37 @@
 minimumReleaseAgeExclude:
-  - "@effect/tsgo-darwin-arm64@0.74.1"
-  - "@effect/tsgo-darwin-x64@0.74.1"
-  - "@effect/tsgo-linux-arm64@0.74.1"
-  - "@effect/tsgo-linux-arm@0.74.1"
-  - "@effect/tsgo-linux-x64@0.74.1"
-  - "@effect/tsgo-win32-arm64@0.74.1"
-  - "@effect/tsgo-win32-x64@0.74.1"
-  - "@effect/tsgo@0.74.1"
-  - "@effect/platform-node-shared@4.1.7"
-  - "@effect/platform-node@4.1.7"
-  - "@effect/vitest@4.1.7"
-  - effect@4.1.7
+  - oxfmt@0.81.0
+  - "@oxfmt/binding-android-arm-eabi@0.81.0"
+  - "@oxfmt/binding-android-arm64@0.81.0"
+  - "@oxfmt/binding-darwin-arm64@0.81.0"
+  - "@oxfmt/binding-darwin-x64@0.81.0"
+  - "@oxfmt/binding-freebsd-x64@0.81.0"
+  - "@oxfmt/binding-linux-arm-gnueabihf@0.81.0"
+  - "@oxfmt/binding-linux-arm-musleabihf@0.81.0"
+  - "@oxfmt/binding-linux-arm64-gnu@0.81.0"
+  - "@oxfmt/binding-linux-arm64-musl@0.81.0"
+  - "@oxfmt/binding-linux-ppc64-gnu@0.81.0"
+  - "@oxfmt/binding-linux-riscv64-gnu@0.81.0"
+  - "@oxfmt/binding-linux-riscv64-musl@0.81.0"
+  - "@oxfmt/binding-linux-s390x-gnu@0.81.0"
+  - "@oxfmt/binding-linux-x64-gnu@0.81.0"
+  - "@oxfmt/binding-linux-x64-musl@0.81.0"
+  - "@oxfmt/binding-openharmony-arm64@0.81.0"
+  - "@oxfmt/binding-win32-arm64-msvc@0.81.0"
+  - "@oxfmt/binding-win32-ia32-msvc@0.81.0"
+  - "@oxfmt/binding-win32-x64-msvc@0.81.0"
 
 overrides:
   "vite@*": npm:@voidzero-dev/vite-plus-core@8.3.8001
   "vitest@*": 5.1.2
+  "@vitest/browser@*": 5.1.2
+  "@vitest/browser-preview@*": 5.1.2
+  "@vitest/mocker@*": 5.1.2
+  "@vitest/pretty-format@*": 5.1.2
+  "@vitest/snapshot@*": 5.1.2
+  "@vitest/spy@*": 5.1.2
+  "@vitest/ui@*": 5.1.2
+  "@vitest/utils@*": 5.1.2
   oxlint: 1.95.0
+  "@oxlint/plugins": 1.95.0
   tsrs: 7.1.0-beta.tsrs5
-  oxfmt: 0.80.0
+  oxfmt: 0.81.0

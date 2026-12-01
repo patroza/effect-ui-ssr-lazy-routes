@@ -38,7 +38,7 @@ const renderChartContent = <M>(
   return h.div
     .key("analytics-content")
     .class(Design.ui.stack)
-    .attr("aria-busy", String(waiting))
+    .attr("aria-busy", waiting ? "true" : "false")
     .children(
       h.img
         .class("analytics-chart")

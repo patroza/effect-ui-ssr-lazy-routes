@@ -40,7 +40,7 @@ const renderProductResults = (
   return h.div
     .key("products-content")
     .class(Design.ui.stack)
-    .attr("aria-busy", String(waiting))
+    .attr("aria-busy", waiting ? "true" : "false")
     .children(
       h.ul.class("flex flex-col divide-y divide-neutral-200 dark:divide-neutral-800").children(
         products.map((product) =>

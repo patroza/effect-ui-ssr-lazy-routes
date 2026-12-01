@@ -119,9 +119,11 @@ const serverOnlyNeedles: ReadonlyArray<readonly [needle: string, label: string]>
   ["effect/rpc/RpcServer", "RpcServer runtime"]
 ]
 // Dev-only code that must never appear in any production chunk (0 bytes in dist/client).
+// Note: `@effect/ui-kit`'s modal `topLayer` inert-exemption selector legitimately references
+// `[data-effect-ui-devtools]`, so we match overlay-exclusive markers instead of the bare substring.
 const devOnlyNeedles: ReadonlyArray<readonly [needle: string, label: string]> = [
   ["@effect/ui-devtools", "@effect/ui-devtools package"],
-  ["effect-ui-devtools", "@effect/ui-devtools plugin/overlay"],
+  ["data-effect-ui-devtools-highlight", "@effect/ui-devtools overlay"],
   ["effect_ui_list_sessions", "@effect/ui-devtools WebMCP tools"],
   ["Paused at #", "@effect/ui-devtools Time travel UI"]
 ]

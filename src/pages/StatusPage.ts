@@ -33,7 +33,7 @@ const renderStatusContent = (
   h.div
     .key("status-content")
     .class(Design.ui.stack)
-    .attr("aria-busy", String(status.waiting))
+    .attr("aria-busy", status.waiting ? "true" : "false")
     .children(
       h.div.class(`${Design.ui.row} justify-between`).children(
         h.div.children(
