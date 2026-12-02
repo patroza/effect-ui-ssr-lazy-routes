@@ -56,6 +56,10 @@ Apply these repo-specific constraints before editing manifests:
    - Prune entries whose publish timestamp is older than 24 hours so `minimumReleaseAgeExclude` stays minimal.
    - If rolling back a newly published override, restore `pnpm-lock.yaml` (`git checkout -- pnpm-lock.yaml`) before re-running `pnpm install` so pnpm does not reject the stale lockfile entry first.
 
+8. **`everystate`:**
+   - Pin an exact version in `package.json` `devDependencies` (never `^` or `~`) because `everystate` is pre-`1.0` with rapid releases and newly published tarballs (< 24 hours old) require an explicit `everystate@<version>` entry in `pnpm-workspace.yaml` `minimumReleaseAgeExclude`.
+   - After bumping `everystate`, verify both `pnpm verify:everystate` (native CLI + `conform` checks) and `vp test run test/everystate-conform.test.ts` (WASM `check()` + `conform()`) pass cleanly, watching for any upstream TLA+/SANY parser or JSON-schema changes.
+
 ## 3. Upgrade & Adaptation Procedure
 
 1. Update `package.json`, `pnpm-workspace.yaml`, and `.github/workflows/ci.yml` according to the audit and compatibility matrix.
