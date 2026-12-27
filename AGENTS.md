@@ -28,4 +28,4 @@ Every UI, route, or server change must hold across all surfaces before finishing
 
 - **Surfaces:** SSR HTML + `#state`, zero-flash client hydration, CSR route transitions, both `en` and `de` locales, dark/light color schemes, and no-JS progressive forms (`POST /locale`).
 - **Reverse states:** If you add a way in (modal open, block/filter state, locale cookie, navigation guard, opt-in banner), verify the way out (close/cancel/reset/restore) and visibility after reload.
-- **Verification:** Run `pnpm format && pnpm check` (`vp fmt --check`, `effect-tsgo vp lint`, `effect-tsgo tsrs --noEmit`, client + SSR builds, `verify:bundles`, `vp test run`, `verify:everystate`, `smoke.ts`, and `knip`).
+- **Verification:** Before a push, run `pnpm format`, `pnpm lint`, `pnpm typecheck` and the test files of what you changed (`pnpm exec vp test run <files>`). Do not run `pnpm check` locally: CI runs it on every pull request (format, lint, types, client + SSR builds, `verify:bundles`, all tests, `verify:everystate`, `smoke.ts` and `knip`). When one part is red there, repeat only that part.
