@@ -73,16 +73,16 @@ Apply these repo-specific constraints before editing manifests:
 4. Adapt affected app code, UI wrappers, `scripts/verify-bundles.ts`, or tests cleanly — zero `any`, unsafe casts, `!`, or lint/type suppressions without rationale.
 5. Run `pnpm format` to apply any `oxfmt` formatting updates.
 
-## 4. Full Verification Gate
+## 4. Verification
 
-Every check must pass 100% cleanly before committing:
+Run the quick checks before committing:
 
 ```bash
 node .agents/skills/update-dependencies/scripts/check-latest.mjs
 pnpm install --frozen-lockfile
-pnpm format && pnpm check
+pnpm format && pnpm lint && pnpm typecheck
 ```
 
-`pnpm check` executes: `format:check`, `lint`, `typecheck`, `build:client`, `build:server`, `verify:bundles`, `test`, `smoke`, and `knip`.
+Then push. CI runs the full `pnpm check` on the pull request: `format:check`, `lint`, `typecheck`, `build:client`, `build:server`, `verify:bundles`, `test`, `verify:everystate`, `smoke`, and `knip`. The update is done when CI is green; when one part is red, repeat only that part locally.
 
 Review `git diff --stat` and include a complete **Before -> After** version table in your report or PR description, explicitly noting any held-back packages and the exact technical reason.
